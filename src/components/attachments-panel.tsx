@@ -17,7 +17,7 @@ export function AttachmentsPanel({
   title = "Arquivos e links",
   readOnly = false,
 }: {
-  entityType: "task" | "note" | "event" | "mentee" | "content";
+  entityType: "task" | "note" | "event" | "script";
   entityId: string;
   initial?: AttachmentItem[];
   title?: string;

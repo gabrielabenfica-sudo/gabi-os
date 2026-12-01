@@ -8,7 +8,7 @@ import {
 } from "./routine";
 import { createEvent } from "./calendar";
 import { createTask } from "./tasks";
-import { contentForExport, createContent, deleteContent } from "./content";
+import { createScript, deleteScript, scriptsForExport } from "./scripts";
 import { exportUserData } from "./export";
 
 const TZ = "America/Sao_Paulo";
@@ -106,21 +106,22 @@ describe("rotina do dia", () => {
     expect(tpl.every((t) => t.weekdays.join() === "1,3")).toBe(true);
   });
 
-  it("mostra compromissos, prazos e gravações do dia", async () => {
+  it("mostra compromissos, prazos e postagens do dia", async () => {
     const { user, turbo, mentoria } = await setup();
     await createEvent(user.id, { workspaceId: turbo.id, title: "Reunião com cliente", allDay: false, startDate: MON, startTime: "15:00", endDate: MON, endTime: "16:00" }, TZ);
     await createEvent(user.id, { workspaceId: turbo.id, title: "Outro dia", allDay: false, startDate: TUE, startTime: "15:00", endDate: TUE, endTime: "16:00" }, TZ);
     await createTask(user.id, { workspaceId: turbo.id, title: "Enviar relatório", dueDate: MON });
-    await createContent(user.id, { workspaceId: mentoria.id, title: "Reel bastidores", recordingDate: MON, recordingTime: "09:00" }, TZ);
-    await createContent(user.id, { workspaceId: mentoria.id, title: "Só publica", publishDate: MON }, TZ);
+    await createScript(user.id, { workspaceId: mentoria.id, title: "Reel bastidores", postDate: MON });
+    await createScript(user.id, { workspaceId: mentoria.id, title: "Outro dia", postDate: TUE });
+    await createScript(user.id, { workspaceId: mentoria.id, title: "Sem dia" });
 
     const ctx = await routineDayContext(user.id, MON, TZ);
     expect(ctx.map((c) => [c.kind, c.title, c.startTime])).toEqual([
-      ["recording", "Gravar: Reel bastidores", "09:00"],
       ["event", "Reunião com cliente", "15:00"],
       ["task", "Enviar relatório", null],
+      ["post", "Postar: Reel bastidores", null],
     ]);
-    expect(ctx[1]!.endTime).toBe("16:00");
+    expect(ctx[0]!.endTime).toBe("16:00");
   });
 
   it("entra na exportação de dados da usuária", async () => {
@@ -134,20 +135,20 @@ describe("rotina do dia", () => {
 });
 
 describe("exportar roteiros", () => {
-  it("devolve os conteúdos escolhidos na ordem pedida, sem os excluídos nem os de outra pessoa", async () => {
+  it("devolve os roteiros escolhidos na ordem pedida, sem os excluídos nem os de outra pessoa", async () => {
     const { user, mentoria, turbo } = await setup();
     const other = await setup();
-    const a = await createContent(user.id, { workspaceId: mentoria.id, title: "A", hook: "Gancho A", script: "Roteiro A" }, TZ);
-    const b = await createContent(user.id, { workspaceId: turbo.id, title: "B", script: "Roteiro B" }, TZ);
-    const c = await createContent(user.id, { workspaceId: mentoria.id, title: "C" }, TZ);
-    const alheio = await createContent(other.user.id, { workspaceId: other.mentoria.id, title: "Alheio", script: "Segredo" }, TZ);
-    await deleteContent(user.id, c.id);
+    const a = await createScript(user.id, { workspaceId: mentoria.id, title: "A", hook: "Gancho A", body: "Roteiro A" });
+    const b = await createScript(user.id, { workspaceId: turbo.id, title: "B", body: "Roteiro B" });
+    const c = await createScript(user.id, { workspaceId: mentoria.id, title: "C" });
+    const alheio = await createScript(other.user.id, { workspaceId: other.mentoria.id, title: "Alheio", body: "Segredo" });
+    await deleteScript(user.id, c.id);
 
-    const out = await contentForExport(user.id, [b.id, alheio.id, a.id, c.id, b.id, "inexistente"]);
+    const out = await scriptsForExport(user.id, [b.id, alheio.id, a.id, c.id, b.id, "inexistente"]);
     expect(out.map((i) => i.title)).toEqual(["B", "A"]);
-    expect(out[1]).toMatchObject({ hook: "Gancho A", script: "Roteiro A" });
+    expect(out[1]).toMatchObject({ hook: "Gancho A", body: "Roteiro A" });
     expect(out[0]!.workspace.name).toBe(turbo.name);
-    expect(await contentForExport(user.id, [])).toEqual([]);
-    expect(await db.contentItem.count({ where: { id: alheio.id } })).toBe(1);
+    expect(await scriptsForExport(user.id, [])).toEqual([]);
+    expect(await db.script.count({ where: { id: alheio.id } })).toBe(1);
   });
 });

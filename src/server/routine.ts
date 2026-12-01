@@ -4,7 +4,7 @@ import { AppError, NotFoundError } from "@/server/errors";
 import { requireWorkspaceAccess } from "@/server/workspaces";
 import { listOccurrences } from "@/server/calendar";
 import { listTasks } from "@/server/tasks";
-import { listContent } from "@/server/content";
+import { listScripts } from "@/server/scripts";
 import { addDaysYmd, weekdayOfYmd, ymdToDate, zonedToUtc } from "@/lib/dates";
 import { routineKey, sortRoutine, toMinutes } from "@/lib/routine";
 
@@ -205,7 +205,7 @@ const hmIn = (d: Date, tz: string) => new Intl.DateTimeFormat("en-GB", { timeZon
 const ymdIn = (d: Date, tz: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 
 export type DayContextEntry = {
-  kind: "event" | "task" | "recording";
+  kind: "event" | "task" | "post";
   id: string;
   title: string;
   startTime: string | null;
@@ -214,15 +214,15 @@ export type DayContextEntry = {
   href: string;
 };
 
-/** Compromissos, tarefas com prazo e gravações do dia — para montar a rotina em volta deles. */
+/** Compromissos, tarefas com prazo e postagens do dia — para montar a rotina em volta deles. */
 export async function routineDayContext(userId: string, date: string, tz: string): Promise<DayContextEntry[]> {
   const day = ymd.parse(date);
   const from = zonedToUtc(day, "00:00", tz);
   const to = zonedToUtc(addDaysYmd(day, 1), "00:00", tz);
-  const [events, tasks, content] = await Promise.all([
+  const [events, tasks, scripts] = await Promise.all([
     listOccurrences(userId, from, to),
     listTasks(userId, { dueFrom: day, dueTo: day, includeDone: false, topLevelOnly: true }, tz),
-    listContent(userId, { from: day, to: day }, tz),
+    listScripts(userId, { from: day, to: day }),
   ]);
   const out: DayContextEntry[] = [];
   for (const e of events) {
@@ -243,10 +243,8 @@ export async function routineDayContext(userId: string, date: string, tz: string
   for (const t of tasks) {
     out.push({ kind: "task", id: t.id, title: t.title, startTime: null, endTime: null, workspace: t.workspace, href: `/tarefas?t=${t.id}` });
   }
-  for (const c of content) {
-    if (!c.recordingDate || ymdIn(c.recordingDate, tz) !== day) continue;
-    const hm = hmIn(c.recordingDate, tz);
-    out.push({ kind: "recording", id: c.id, title: `Gravar: ${c.title}`, startTime: hm === "12:00" ? null : hm, endTime: null, workspace: c.workspace, href: `/conteudo?c=${c.id}` });
+  for (const s of scripts) {
+    out.push({ kind: "post", id: s.id, title: `Postar: ${s.title}`, startTime: null, endTime: null, workspace: s.workspace, href: `/roteiros?r=${s.id}` });
   }
   return sortRoutine(out);
 }

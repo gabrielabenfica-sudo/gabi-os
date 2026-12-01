@@ -17,12 +17,12 @@ describe("autorização por ambiente", () => {
     const other = await createTestUser({ name: "Outra" });
     const [turbo] = await listWorkspaces(gabi.id);
 
-    await expect(requireWorkspaceAccess(gabi.id, turbo!.id, { module: "finance", write: true })).resolves.toBeTruthy();
+    await expect(requireWorkspaceAccess(gabi.id, turbo!.id, { module: "goals", write: true })).resolves.toBeTruthy();
     await expect(requireWorkspaceAccess(other.id, turbo!.id)).rejects.toBeInstanceOf(ForbiddenError);
     await expect(updateWorkspace(other.id, turbo!.id, { name: "Invadido", color: "#000000" })).rejects.toBeInstanceOf(ForbiddenError);
   });
 
-  it("colaboradora só vê módulos liberados e não acessa financeiro por padrão", async () => {
+  it("colaboradora só vê módulos liberados", async () => {
     const gabi = await createTestUser({ name: "Gabriela" });
     const colab = await createTestUser({ name: "Colaboradora" });
     const [turbo] = await listWorkspaces(gabi.id);
@@ -31,12 +31,12 @@ describe("autorização por ambiente", () => {
     });
 
     await expect(requireWorkspaceAccess(colab.id, turbo!.id, { module: "tasks", write: true })).resolves.toBeTruthy();
-    await expect(requireWorkspaceAccess(colab.id, turbo!.id, { module: "finance" })).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(requireWorkspaceAccess(colab.id, turbo!.id, { module: "mentees" })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(requireWorkspaceAccess(colab.id, turbo!.id, { module: "goals" })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(requireWorkspaceAccess(colab.id, turbo!.id, { module: "habits" })).rejects.toBeInstanceOf(ForbiddenError);
     // EDITOR não pode renomear o ambiente
     await expect(updateWorkspace(colab.id, turbo!.id, { name: "X", color: "#000000" })).rejects.toBeInstanceOf(ForbiddenError);
 
-    expect(await accessibleWorkspaceIds(colab.id, "finance")).not.toContain(turbo!.id);
+    expect(await accessibleWorkspaceIds(colab.id, "goals")).not.toContain(turbo!.id);
     expect(await accessibleWorkspaceIds(colab.id, "tasks")).toContain(turbo!.id);
   });
 
@@ -80,7 +80,7 @@ describe("exportação", () => {
     const data = await exportUserData(gabi.id);
     const json = JSON.stringify(data);
     expect(data.workspaces).toHaveLength(3);
-    expect(data.data.maasAreas.length).toBeGreaterThan(0);
+    expect(data.data.taskStatuses.length).toBeGreaterThan(0);
     expect(json).not.toContain("passwordHash");
     expect(json).not.toContain("argon2");
     expect(json).not.toContain("tokenHash");

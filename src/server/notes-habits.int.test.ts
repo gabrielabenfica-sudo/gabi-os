@@ -3,7 +3,6 @@ import { db } from "@/server/db";
 import { listWorkspaces } from "@/server/workspaces";
 import { createFolder, createNote, deleteFolder, extractPlainText, getNote, linkNote, listNotes, notesLinkedTo, updateNote } from "./notes";
 import { createHabit, listHabits, setHabitEntry } from "./habits";
-import { buildDailyDigest, generateDueNotifications, markAllRead, unreadCount, updatePrefs } from "./notifications";
 import { createTask } from "./tasks";
 import { createEvent } from "./calendar";
 import { addFileAttachment, getAttachmentFile } from "./attachments";
@@ -76,44 +75,6 @@ describe("hábitos", () => {
     expect(view!.doneToday).toBe(false);
     await expect(setHabitEntry(user.id, habit.id, addDaysYmd(today, 1), true, TZ)).rejects.toThrow(/futuro/);
     await expect(createHabit(user.id, { workspaceId: pessoal!.id, name: "X", frequency: "CUSTOM", daysOfWeek: [] })).rejects.toThrow(/dia da semana/);
-  });
-});
-
-describe("notificações", () => {
-  it("resumo diário usa só dados registrados e não duplica", async () => {
-    const user = await createTestUser();
-    const [turbo] = await listWorkspaces(user.id);
-    const today = todayYmd(TZ);
-    await createTask(user.id, { workspaceId: turbo!.id, title: "Atrasada", dueDate: addDaysYmd(today, -1) });
-    await createTask(user.id, { workspaceId: turbo!.id, title: "Para hoje", dueDate: today, priority: "URGENT" });
-
-    const digest = await buildDailyDigest(user.id, today, TZ);
-    const section = (t: string) => digest.sections.find((s) => s.title === t)!;
-    expect(section("Tarefas atrasadas").items.map((i) => i.label)).toEqual(["Atrasada"]);
-    expect(section("Prazo hoje").items.map((i) => i.label)).toEqual(["Para hoje"]);
-    expect(section("Compromissos de hoje").items).toHaveLength(0);
-
-    await updatePrefs(user.id, { dailyEnabled: true, dailyTime: "00:00", weeklyEnabled: false, weeklyDay: 0, monthlyEnabled: false, monthlyDay: 1, inAppEnabled: true, billDueDaysBefore: 3 });
-    expect((await generateDueNotifications(user.id, TZ)).created).toBe(1);
-    expect((await generateDueNotifications(user.id, TZ)).created).toBe(0);
-    expect(await unreadCount(user.id)).toBe(1);
-    await markAllRead(user.id);
-    expect(await unreadCount(user.id)).toBe(0);
-  });
-
-  it("gera lembrete de compromisso na janela configurada", async () => {
-    const user = await createTestUser();
-    const [turbo] = await listWorkspaces(user.id);
-    await updatePrefs(user.id, { dailyEnabled: false, dailyTime: "07:00", weeklyEnabled: false, weeklyDay: 0, monthlyEnabled: false, monthlyDay: 1, inAppEnabled: true, billDueDaysBefore: 3 });
-    const start = new Date(Date.now() + 20 * 60_000);
-    const fmt = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
-    const hm = (d: Date) => new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
-    const end = new Date(start.getTime() + 30 * 60_000);
-    await createEvent(user.id, { workspaceId: turbo!.id, title: "Call", allDay: false, startDate: fmt(start), startTime: hm(start), endDate: fmt(end), endTime: hm(end), reminderMinutes: 30 }, TZ);
-    expect((await generateDueNotifications(user.id, TZ)).created).toBe(1);
-    const n = await db.notification.findFirstOrThrow({ where: { userId: user.id } });
-    expect(n.type).toBe("EVENT_REMINDER");
-    expect((await generateDueNotifications(user.id, TZ)).created).toBe(0);
   });
 });
 

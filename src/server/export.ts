@@ -1,6 +1,6 @@
 import { db } from "@/server/db";
 
-export const EXPORT_FORMAT_VERSION = 1;
+export const EXPORT_FORMAT_VERSION = 2;
 
 /**
  * Exporta todos os dados da usuária e dos ambientes de que ela é dona.
@@ -16,10 +16,7 @@ export async function exportUserData(userId: string) {
   const inWs = { workspaceId: { in: ids } };
 
   const [
-    projects, taskStatuses, tasks, labels, events, noteFolders, notes, goals, habits,
-    accounts, categories, transactions, transfers, creditCards, compensation, bonusRules,
-    pipelineStages, programs, leads, mentees, sales, contentStatuses, contentItems,
-    contentReferences, socialProfiles, attachments,
+    projects, taskStatuses, tasks, labels, events, noteFolders, notes, goals, habits, scripts, attachments,
   ] = await Promise.all([
     db.project.findMany({ where: inWs }),
     db.taskStatus.findMany({ where: inWs }),
@@ -30,29 +27,11 @@ export async function exportUserData(userId: string) {
     db.note.findMany({ where: inWs, include: { links: true } }),
     db.goal.findMany({ where: inWs, include: { steps: true, progress: true } }),
     db.habit.findMany({ where: inWs, include: { entries: true } }),
-    db.financialAccount.findMany({ where: inWs }),
-    db.financialCategory.findMany({ where: inWs }),
-    db.financialTransaction.findMany({ where: inWs }),
-    db.transfer.findMany({ where: { OR: [{ fromWorkspaceId: { in: ids } }, { toWorkspaceId: { in: ids } }] } }),
-    db.creditCard.findMany({ where: inWs, include: { invoices: true, purchases: { include: { installments: true } } } }),
-    db.compensationRecord.findMany({ where: inWs }),
-    db.bonusRule.findMany({ where: inWs }),
-    db.pipelineStage.findMany({ where: inWs }),
-    db.mentorshipProgram.findMany({ where: inWs }),
-    db.lead.findMany({ where: inWs, include: { activities: true } }),
-    db.mentee.findMany({ where: inWs, include: { sessions: true, goals: true, materials: true, timeline: true } }),
-    db.sale.findMany({ where: inWs, include: { receivables: true } }),
-    db.contentStatus.findMany({ where: inWs }),
-    db.contentItem.findMany({ where: inWs, include: { metrics: true } }),
-    db.contentReference.findMany({ where: inWs }),
-    db.socialProfile.findMany({ where: inWs, include: { snapshots: true } }),
+    db.script.findMany({ where: inWs }),
     db.attachment.findMany({ where: inWs, select: { id: true, workspaceId: true, entityType: true, entityId: true, name: true, url: true, mimeType: true, sizeBytes: true, createdAt: true } }),
   ]);
 
-  const [maasAreas, maasAssessments, notificationPrefs, reviews, routineItems, routineTemplate] = await Promise.all([
-    db.maasArea.findMany({ where: { userId } }),
-    db.maasAssessment.findMany({ where: { userId }, include: { scores: true } }),
-    db.notificationPreference.findUnique({ where: { userId } }),
+  const [reviews, routineItems, routineTemplate] = await Promise.all([
     db.review.findMany({ where: { userId } }),
     db.routineItem.findMany({ where: { userId }, orderBy: { date: "asc" } }),
     db.routineTemplateItem.findMany({ where: { userId } }),
@@ -65,11 +44,8 @@ export async function exportUserData(userId: string) {
     user,
     workspaces,
     data: {
-      projects, taskStatuses, tasks, labels, events, noteFolders, notes, goals, habits,
-      accounts, categories, transactions, transfers, creditCards, compensation, bonusRules,
-      pipelineStages, programs, leads, mentees, sales, contentStatuses, contentItems,
-      contentReferences, socialProfiles, attachments, maasAreas, maasAssessments, reviews, notificationPrefs,
-      routineItems, routineTemplate,
+      projects, taskStatuses, tasks, labels, events, noteFolders, notes, goals, habits, scripts,
+      attachments, reviews, routineItems, routineTemplate,
     },
   };
 }

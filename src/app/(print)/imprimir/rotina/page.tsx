@@ -2,7 +2,7 @@ import { requireUser } from "@/server/auth/current";
 import { listRoutineDay } from "@/server/routine";
 import { todayYmd } from "@/lib/dates";
 import { durationLabel, longDate, routineProgress } from "@/lib/routine";
-import { br } from "@/app/(app)/conteudo/shared";
+import { brDate as br } from "@/lib/dates";
 import { PrintToolbar } from "@/app/(print)/print-toolbar";
 
 export const metadata = { title: "Rotina do dia" };

@@ -1,16 +1,14 @@
 import { NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { db } from "@/server/db";
-import { generateDueNotifications } from "@/server/notifications";
 import { syncGoogleIfStale } from "@/server/integrations/google-calendar";
-import { syncAllInstagram } from "@/server/integrations/meta";
 
 export const dynamic = "force-dynamic";
 
 /**
  * Agendador (workflow .github/workflows/cron.yml, a cada 15 minutos). Exige o cabeçalho
  * Authorization: Bearer <CRON_SECRET>. Sem CRON_SECRET configurado, fica desativado.
- * As notificações também são geradas quando a usuária abre o app.
+ * Mantém a agenda do Google sincronizada (o caminho antigo foi mantido para não mudar o workflow).
  */
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
@@ -21,17 +19,15 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
   }
   const users = await db.user.findMany({ where: { deletedAt: null }, select: { id: true, timezone: true } });
-  let created = 0;
+  let synced = 0;
   const errors: string[] = [];
   for (const u of users) {
+    // Erros também ficam registrados na própria conexão
     try {
-      created += (await generateDueNotifications(u.id, u.timezone)).created;
+      if ((await syncGoogleIfStale(u.id, u.timezone, 30)).synced) synced++;
     } catch (e) {
       errors.push(`${u.id}: ${e instanceof Error ? e.message : String(e)}`);
     }
-    // Integrações (erros ficam registrados na própria conexão)
-    await syncGoogleIfStale(u.id, u.timezone, 30).catch(() => null);
-    if (await db.socialConnection.count({ where: { userId: u.id, provider: "meta", status: "ACTIVE" } })) await syncAllInstagram(u.id, u.timezone).catch(() => null);
   }
-  return NextResponse.json({ users: users.length, created, errors });
+  return NextResponse.json({ users: users.length, synced, errors });
 }

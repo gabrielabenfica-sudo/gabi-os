@@ -149,3 +149,6 @@ export function formatYm(ym: string, short = false): string {
 export function isValidYm(ym: string): boolean {
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(ym);
 }
+
+/** "2026-11-24" → "24/11/2026". */
+export const brDate = (ymd: string) => ymd.split("-").reverse().join("/");

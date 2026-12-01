@@ -57,8 +57,8 @@ export function GoalsClient({
         title={objectives ? "Objetivos" : "Metas"}
         description={
           objectives
-            ? "Objetivos pessoais de longo prazo, organizados pelas áreas do MAAS, com etapas e progresso."
-            : "Metas financeiras, profissionais, comerciais, de conteúdo e pessoais — com progresso calculado a partir dos seus dados."
+            ? "Objetivos pessoais de longo prazo, organizados por área da vida, com etapas e progresso."
+            : "Metas financeiras, profissionais e pessoais — com progresso registrado por você ou calculado a partir dos seus dados."
         }
         actions={<Button onClick={() => setDialog({ kind: "form" })}><Plus /> {noun.new}</Button>}
       />
@@ -84,7 +84,7 @@ export function GoalsClient({
           title={status === "ACTIVE" ? `${noun.none} ativo(a)` : `${noun.none} aqui`}
           description={
             objectives
-              ? "Defina o que você quer construir em cada área da vida. Dica: no MAAS, o plano de ação de uma área vira objetivo com um clique."
+              ? "Defina o que você quer construir em cada área da vida."
               : "Crie uma meta. Faturamento, lucro, reservas, conteúdos publicados, tarefas e hábitos podem ser calculados automaticamente."
           }
           action={<Button onClick={() => setDialog({ kind: "form" })}><Plus /> {noun.new}</Button>}
@@ -390,7 +390,7 @@ function GoalDetailDialog({ id, today, onClose, onEdit }: { id: string; today: s
               : `${goal.direction === "DOWN" && goal.startValue === null ? "Limite" : "Meta"}: ${formatGoalValue(goal.targetValue, goal.unit)}${goal.startValue !== null ? ` · início ${formatGoalValue(goal.startValue, goal.unit)}` : ""} · ${goal.usedPct !== null ? `${goal.usedPct.toLocaleString("pt-BR")}% do limite usado` : `${goal.progress}% concluído`}`}
             {goal.elapsedPct !== null && ` · ${goal.elapsedPct}% do prazo decorrido`}
           </p>
-          {metric && <p className="flex items-center gap-1 text-xs text-muted-foreground"><Sparkles className="size-3" /> {metric.label}, calculado com os dados do app no período da meta{metric.unit === "BRL" ? " (meses completos, pelas regras do financeiro)" : ""}.</p>}
+          {metric && <p className="flex items-center gap-1 text-xs text-muted-foreground"><Sparkles className="size-3" /> {metric.label}, calculado com os dados do app no período da meta.</p>}
           {goal.autoError && <p className="text-xs text-danger">{goal.autoError}</p>}
         </div>
 

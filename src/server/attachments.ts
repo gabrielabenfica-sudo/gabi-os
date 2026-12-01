@@ -19,8 +19,7 @@ export const ATTACHABLE: Record<string, ModuleKey> = {
   task: "tasks",
   note: "notes",
   event: "calendar",
-  mentee: "mentees",
-  content: "content",
+  script: "content",
 };
 
 async function resolveEntity(entityType: string, entityId: string): Promise<string> {
@@ -29,8 +28,7 @@ async function resolveEntity(entityType: string, entityId: string): Promise<stri
   if (entityType === "task") row = await db.task.findFirst({ where: { ...where, deletedAt: null }, select: { workspaceId: true } });
   else if (entityType === "note") row = await db.note.findFirst({ where: { ...where, deletedAt: null }, select: { workspaceId: true } });
   else if (entityType === "event") row = await db.calendarEvent.findFirst({ where: { ...where, deletedAt: null }, select: { workspaceId: true } });
-  else if (entityType === "mentee") row = await db.mentee.findFirst({ where: { ...where, deletedAt: null }, select: { workspaceId: true } });
-  else if (entityType === "content") row = await db.contentItem.findFirst({ where: { ...where, deletedAt: null }, select: { workspaceId: true } });
+  else if (entityType === "script") row = await db.script.findFirst({ where: { ...where, deletedAt: null }, select: { workspaceId: true } });
   else throw new AppError("Tipo de item inválido para anexos.");
   if (!row) throw new NotFoundError("Item");
   return row.workspaceId;

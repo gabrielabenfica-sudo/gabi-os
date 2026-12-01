@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { AlertTriangle, ArrowDown, ArrowRight, ArrowUp, CalendarClock, Check, Clock, Film, LayoutGrid, MapPin, Repeat, Send } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowRight, ArrowUp, CalendarClock, Check, Clock, LayoutGrid, MapPin, Repeat, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,7 +15,8 @@ import { PriorityBadge } from "@/components/priority";
 import { cn } from "@/lib/utils";
 import type { DashboardData } from "@/server/dashboard";
 import { formatGoalValue, SITUATION_LABEL } from "@/lib/goals";
-import { formatLabel } from "@/lib/content";
+import { SCRIPT_STATUS_LABEL, scriptFormatLabel } from "@/lib/scripts";
+import { brDate } from "@/lib/dates";
 import { WIDGETS, type DashboardPeriod, type DashboardPrefs, type WidgetId } from "@/lib/dashboard-widgets";
 import { completeTaskFromDashboardAction, saveDashboardPrefsAction, toggleHabitTodayAction } from "./dashboard-actions";
 import { QuickCreateMenu } from "@/components/shell/quick-create";
@@ -87,10 +88,8 @@ export function DashboardClient({
     priorities: <TaskListCard title="Prioridades" empty="Nenhuma prioridade alta ou prazo no período." tasks={data.priorities} today={data.today} />,
     overdue: <TaskListCard title="Tarefas atrasadas" empty="Nada atrasado. 👏" tasks={data.overdue} today={data.today} tone="danger" />,
     habits: <HabitsCard data={data} />,
-    finance: <FinanceCard data={data} />,
     goals: <GoalsCard data={data} />,
-    content: <ContentCard data={data} tz={tz} />,
-    mentoria: <MentoriaCard data={data} tz={tz} />,
+    posts: <PostsCard data={data} />,
     "completion-chart": (
       <Card className="lg:col-span-2">
         <CardHeader><CardTitle>Tarefas concluídas por dia</CardTitle></CardHeader>
@@ -334,54 +333,6 @@ function HabitsCard({ data }: { data: DashboardData }) {
   );
 }
 
-function FinanceCard({ data }: { data: DashboardData }) {
-  const f = data.finance;
-  const brl = (c: number) => (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-  return (
-    <Card>
-      <CardHeader className="flex-row items-center justify-between">
-        <CardTitle>Resumo financeiro do mês</CardTitle>
-        <Link href="/financas/pessoal" className="text-xs text-primary hover:underline">Finanças</Link>
-      </CardHeader>
-      <CardContent>
-        {!f ? (
-          <p className="text-sm text-muted-foreground">Selecione “Todos” ou o ambiente Pessoal para ver o resumo.</p>
-        ) : !f.hasAccounts && f.month.incomeTotal === 0 && f.month.expenseTotal === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Nenhum dado financeiro ainda. <Link href="/financas/pessoal?aba=contas" className="text-primary hover:underline">Cadastrar contas</Link>
-          </p>
-        ) : (
-          <div className="grid gap-3">
-            <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-              <div><dt className="text-xs text-muted-foreground">Receitas</dt><dd className="tabular font-semibold text-success">{brl(f.month.incomeTotal)}</dd></div>
-              <div><dt className="text-xs text-muted-foreground">Despesas</dt><dd className="tabular font-semibold text-danger">{brl(f.month.expenseTotal)}</dd></div>
-              <div><dt className="text-xs text-muted-foreground">Resultado</dt><dd className={cn("tabular font-semibold", f.month.result < 0 ? "text-danger" : "text-success")}>{brl(f.month.result)}</dd></div>
-              <div><dt className="text-xs text-muted-foreground">Saldo nas contas</dt><dd className="tabular font-semibold">{brl(f.balanceCents)}</dd></div>
-            </dl>
-            <p className="text-xs text-muted-foreground">Inclui previstos e faturas de cartão do mês. Realizado até agora: {brl(f.month.resultRealized)}.</p>
-            {f.dueSoon.length > 0 && (
-              <div className="grid gap-1">
-                <p className="text-xs font-medium">A pagar nos próximos 7 dias</p>
-                <ul className="grid gap-1 text-sm">
-                  {f.dueSoon.slice(0, 5).map((d) => (
-                    <li key={d.key} className="flex items-center gap-2">
-                      <span className={cn("w-12 tabular text-xs", d.overdue ? "font-medium text-danger" : "text-muted-foreground")}>{d.dueDate.slice(8, 10)}/{d.dueDate.slice(5, 7)}</span>
-                      <span className="flex-1 truncate">{d.label}</span>
-                      <span className="tabular">{brl(d.amountCents)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-const fmtDateTime = (d: Date | string, tz: string) => new Date(d).toLocaleString("pt-BR", { timeZone: tz, weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-
 function GoalsCard({ data }: { data: DashboardData }) {
   return (
     <Card>
@@ -418,68 +369,27 @@ function GoalsCard({ data }: { data: DashboardData }) {
   );
 }
 
-function ContentCard({ data, tz }: { data: DashboardData; tz: string }) {
+function PostsCard({ data }: { data: DashboardData }) {
   return (
     <Card>
       <CardHeader className="flex-row items-center justify-between">
-        <CardTitle>Próximas gravações e publicações</CardTitle>
-        <Link href="/conteudo?aba=calendario" className="text-xs text-primary hover:underline">Calendário</Link>
+        <CardTitle>Próximas postagens</CardTitle>
+        <Link href="/roteiros" className="text-xs text-primary hover:underline">{data.postsNextCount > data.postsNext.length ? `Ver todas (${data.postsNextCount})` : "Roteiros"}</Link>
       </CardHeader>
       <CardContent>
-        {data.contentNext.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nada programado para os próximos 14 dias.</p>
+        {data.postsNext.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Nenhuma postagem marcada para os próximos 14 dias. <Link href="/roteiros?novo=1" className="text-primary hover:underline">Novo roteiro</Link></p>
         ) : (
           <ul className="grid gap-2">
-            {data.contentNext.slice(0, 8).map((c) => (
-              <li key={`${c.id}-${c.kind}`} className="flex items-center gap-2 text-sm">
-                {c.kind === "RECORDING" ? <Film className="size-4 shrink-0 text-info" aria-label="Gravação" /> : <Send className="size-4 shrink-0 text-brand" aria-label="Publicação" />}
-                <span className="w-28 shrink-0 text-xs capitalize text-muted-foreground">{fmtDateTime(c.at, tz)}</span>
-                <Link href={`/conteudo?aba=lista&c=${c.id}`} className="flex-1 truncate hover:underline">{c.title}</Link>
-                {c.format && <span className="text-xs text-muted-foreground">{formatLabel(c.format)}</span>}
+            {data.postsNext.map((c) => (
+              <li key={c.id} className="flex items-center gap-2 text-sm">
+                <Send className="size-4 shrink-0 text-brand" aria-hidden />
+                <span className="w-20 shrink-0 text-xs tabular text-muted-foreground">{brDate(c.postDate!).slice(0, 5)}</span>
+                <Link href={`/roteiros?r=${c.id}`} className="flex-1 truncate hover:underline">{c.title}</Link>
+                <span className="text-xs text-muted-foreground">{scriptFormatLabel(c.format)} · {SCRIPT_STATUS_LABEL[c.status]}</span>
               </li>
             ))}
           </ul>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-function MentoriaCard({ data, tz }: { data: DashboardData; tz: string }) {
-  const m = data.mentoria;
-  return (
-    <Card>
-      <CardHeader className="flex-row items-center justify-between">
-        <CardTitle>Mentoria</CardTitle>
-        <Link href="/mentoria/mentorados" className="text-xs text-primary hover:underline">Mentorados</Link>
-      </CardHeader>
-      <CardContent>
-        {!m ? (
-          <p className="text-sm text-muted-foreground">Selecione “Todos” ou o ambiente Mentoria para ver encontros e funil.</p>
-        ) : (
-          <div className="grid gap-3">
-            {m.crm && (
-              <div className="flex flex-wrap gap-4 text-sm">
-                <Link href="/mentoria/crm" className="hover:underline"><span className="font-semibold tabular">{m.openLeads}</span> lead(s) em negociação</Link>
-                {m.overdueLeads > 0 && <Link href="/mentoria/crm" className="text-danger hover:underline"><span className="font-semibold tabular">{m.overdueLeads}</span> ação(ões) atrasada(s)</Link>}
-              </div>
-            )}
-            <div className="grid gap-1">
-              <p className="text-xs font-medium">Encontros nos próximos 7 dias</p>
-              {m.sessions.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Nenhum encontro agendado.</p>
-              ) : (
-                <ul className="grid gap-1.5">
-                  {m.sessions.map((s) => (
-                    <li key={s.id} className="flex items-center gap-2 text-sm">
-                      <span className="w-28 shrink-0 text-xs capitalize text-muted-foreground">{fmtDateTime(s.date, tz)}</span>
-                      <Link href={`/mentoria/mentorados/${s.mentee.id}`} className="truncate hover:underline">{s.mentee.name}</Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </div>
         )}
       </CardContent>
     </Card>

@@ -129,7 +129,6 @@ export async function registerFromInvitation(token: string, input: { name: strin
     const u = await tx.user.create({ data: { name: data.name, email: inv.email, passwordHash } });
     await tx.workspaceMember.create({ data: { workspaceId: inv.workspaceId, userId: u.id, role: inv.role, modules: inv.modules } });
     await tx.invitation.update({ where: { id: inv.id }, data: { acceptedAt: new Date() } });
-    await tx.notificationPreference.create({ data: { userId: u.id } });
     return u;
   });
   await audit({ userId: user.id, workspaceId: inv.workspaceId, entity: "User", entityId: user.id, action: "register_invited" });

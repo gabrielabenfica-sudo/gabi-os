@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { fromGoogle, toGoogle } from "./google-calendar-map";
-import { mapMediaType, normalizePermalink, pickInsight, titleFromCaption } from "./meta-map";
 
 describe("Google Calendar ↔ app", () => {
   it("evento com horário, convidados e lembrete", () => {
@@ -61,27 +60,5 @@ describe("Google Calendar ↔ app", () => {
     expect(body).not.toHaveProperty("status");
     const timed = toGoogle({ title: "x", description: null, location: null, start: new Date("2026-10-21T12:00:00Z"), end: new Date("2026-10-21T13:00:00Z"), allDay: false, timezone: "America/Sao_Paulo", transparency: "BUSY", attendees: null, reminderMinutes: null, rrule: null, status: "NOT_STARTED" });
     expect(timed).toMatchObject({ start: { dateTime: "2026-10-21T12:00:00.000Z", timeZone: "America/Sao_Paulo" }, reminders: { useDefault: true }, transparency: "opaque" });
-  });
-});
-
-describe("Instagram", () => {
-  it("lê métricas nos dois formatos da Graph API", () => {
-    const list = [
-      { name: "reach", total_value: { value: 1200 } },
-      { name: "views", values: [{ value: 300 }, { value: 200 }] },
-      { name: "follower_demographics", values: [{ value: { BR: 10 } }] },
-    ];
-    expect(pickInsight(list, "reach")).toBe(1200);
-    expect(pickInsight(list, "views")).toBe(500);
-    expect(pickInsight(list, "follower_demographics")).toBeNull();
-    expect(pickInsight(list, "saves")).toBeNull();
-  });
-  it("formato, título e link", () => {
-    expect(mapMediaType("VIDEO", "REELS")).toBe("REELS");
-    expect(mapMediaType("CAROUSEL_ALBUM", "FEED")).toBe("CAROUSEL");
-    expect(mapMediaType("IMAGE", "FEED")).toBe("STATIC");
-    expect(titleFromCaption("\n  3 erros que travam sua venda\n#mentoria")).toBe("3 erros que travam sua venda");
-    expect(titleFromCaption(null)).toBe("Publicação do Instagram");
-    expect(normalizePermalink("https://instagram.com/reel/ABC/?igsh=x")).toBe("https://www.instagram.com/reel/ABC");
   });
 });

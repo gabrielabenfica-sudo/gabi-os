@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { BadgeDollarSign, Compass, CalendarPlus, Clapperboard, FilePlus2, ListPlus, MinusCircle, Plus, PlusCircle, Repeat, Target, UserPlus } from "lucide-react";
+import { CalendarPlus, Clapperboard, FilePlus2, ListPlus, Plus, Repeat, Target } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -12,13 +12,8 @@ export const QUICK_CREATE = [
   { href: "/agenda?novo=1", label: "Novo compromisso", icon: CalendarPlus },
   { href: "/anotacoes?nova=1", label: "Nova anotação", icon: FilePlus2 },
   { href: "/habitos?novo=1", label: "Novo hábito", icon: Repeat },
-  { href: "/financas/pessoal?aba=lancamentos&novo=despesa", label: "Nova despesa", icon: MinusCircle },
-  { href: "/financas/pessoal?aba=lancamentos&novo=receita", label: "Nova receita", icon: PlusCircle },
-  { href: "/financas/mentoria?aba=vendas&novo=venda", label: "Nova venda", icon: BadgeDollarSign },
-  { href: "/mentoria/crm?novo=1", label: "Novo lead", icon: UserPlus },
-  { href: "/conteudo?novo=1", label: "Novo conteúdo", icon: Clapperboard },
+  { href: "/roteiros?novo=1", label: "Novo roteiro", icon: Clapperboard },
   { href: "/metas?nova=1", label: "Nova meta", icon: Target },
-  { href: "/maas?nova=1", label: "Nova avaliação MAAS", icon: Compass },
 ];
 
 export function QuickCreateMenu({ compact = false }: { compact?: boolean }) {

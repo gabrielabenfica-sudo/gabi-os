@@ -4,11 +4,8 @@ import { db } from "@/server/db";
 import { AppError, NotFoundError } from "@/server/errors";
 import { accessibleWorkspaceIds, requireWorkspaceAccess } from "@/server/workspaces";
 import { audit } from "@/server/audit";
-import { addDaysYmd, addMonthsYm, dateToYmd, todayYmd, ymdToDate, zonedToUtc } from "@/lib/dates";
+import { addDaysYmd, dateToYmd, todayYmd, ymdToDate, zonedToUtc } from "@/lib/dates";
 import { AUTO_METRICS, autoMetric, computeGoalProgress, GOAL_TYPES, type GoalProgressView } from "@/lib/goals";
-import { mentoriaMonthly, personalMonthly } from "@/server/finance/summary";
-import { balancesFor, RESERVE_TYPES } from "@/server/finance/accounts";
-import { crmMetrics } from "@/server/crm";
 import { listHabits } from "@/server/habits";
 
 const access = (userId: string, workspaceId: string, write = false) => requireWorkspaceAccess(userId, workspaceId, { module: "goals", write });
@@ -49,11 +46,9 @@ export const goalSchema = z
   });
 export type GoalInput = z.input<typeof goalSchema>;
 
-async function assertMetricFits(workspace: Pick<Workspace, "kind">, metric?: string | null) {
-  const m = autoMetric(metric);
-  if (m && m.kinds.length && !(m.kinds as readonly string[]).includes(workspace.kind)) {
-    throw new AppError(`“${m.label}” só pode ser usado no ambiente ${m.kinds[0] === "MENTORIA" ? "Mentoria" : m.kinds[0] === "PESSOAL" ? "Pessoal" : "TURBO"}.`);
-  }
+async function assertMetricFits(_workspace: Pick<Workspace, "kind">, metric?: string | null) {
+  // Todos os indicadores automáticos valem em qualquer ambiente; só confere se existe.
+  if (metric && !autoMetric(metric)) throw new AppError("Indicador automático desconhecido.");
 }
 
 function goalData(d: z.output<typeof goalSchema>) {
@@ -83,17 +78,10 @@ function goalData(d: z.output<typeof goalSchema>) {
 // Indicadores automáticos (dados reais)
 // ═══════════════════════════════════════════════════════════════
 
-const monthsOf = (from: string, to: string) => {
-  const out: string[] = [];
-  for (let m = from.slice(0, 7); m <= to.slice(0, 7); m = addMonthsYm(m, 1)) out.push(m);
-  return out;
-};
-const reais = (cents: number) => Math.round(cents) / 100;
 
 /**
  * Calcula o valor atual de um indicador automático no período da meta
- * (do início até o prazo, limitado a hoje). Valores financeiros somam os meses
- * do período pelas mesmas regras do módulo financeiro (sem contagem dupla).
+ * (do início até o prazo, limitado a hoje).
  */
 export async function computeAutoMetric(
   userId: string,
@@ -109,46 +97,8 @@ export async function computeAutoMetric(
   if (from > to) return 0;
   const workspace = await db.workspace.findUniqueOrThrow({ where: { id: goal.workspaceId } });
   const range = { gte: zonedToUtc(from, "00:00", tz), lt: zonedToUtc(addDaysYmd(to, 1), "00:00", tz) };
-  const [fm, tm] = [from.slice(0, 7), to.slice(0, 7)];
 
   switch (metric.value) {
-    case "mentoria.revenue":
-    case "mentoria.profit":
-    case "mentoria.sales": {
-      await requireWorkspaceAccess(userId, workspace.id, { module: "finance" });
-      const months = await mentoriaMonthly(workspace.id, fm, tm);
-      if (metric.value === "mentoria.sales") return months.reduce((a, m) => a + m.salesCount, 0);
-      return reais(months.reduce((a, m) => a + (metric.value === "mentoria.revenue" ? m.revenueCents : m.profitCents), 0));
-    }
-    case "pessoal.result":
-    case "pessoal.expenses": {
-      await requireWorkspaceAccess(userId, workspace.id, { module: "finance" });
-      const months = await personalMonthly(userId, workspace, fm, tm);
-      return reais(months.reduce((a, m) => a + (metric.value === "pessoal.result" ? m.result : m.expenseTotal), 0));
-    }
-    case "pessoal.reserves": {
-      await requireWorkspaceAccess(userId, workspace.id, { module: "finance" });
-      const accounts = await db.financialAccount.findMany({ where: { workspaceId: workspace.id, type: { in: RESERVE_TYPES } }, select: { id: true } });
-      const bal = await balancesFor(accounts.map((a) => a.id), to);
-      return reais([...bal.values()].reduce((a, v) => a + v, 0));
-    }
-    case "turbo.compensation": {
-      await requireWorkspaceAccess(userId, workspace.id, { module: "finance" });
-      const recs = await db.compensationRecord.findMany({
-        where: { workspaceId: workspace.id, deletedAt: null, status: "RECEIVED", referenceMonth: { gte: ymdToDate(`${fm}-01`), lte: ymdToDate(`${tm}-01`) } },
-        select: { receivedCents: true },
-      });
-      return reais(recs.reduce((a, r) => a + (r.receivedCents ?? 0), 0));
-    }
-    case "crm.newLeads":
-    case "crm.conversion": {
-      const m = await crmMetrics(userId, workspace.id, { from, to }, tz);
-      return metric.value === "crm.newLeads" ? m.newLeads : m.conversionRate;
-    }
-    case "content.published": {
-      await requireWorkspaceAccess(userId, workspace.id, { module: "content" });
-      return db.contentItem.count({ where: { workspaceId: workspace.id, deletedAt: null, status: { isPublished: true }, publishedAt: range } });
-    }
     case "tasks.done": {
       await requireWorkspaceAccess(userId, workspace.id, { module: "tasks" });
       return db.task.count({ where: { workspaceId: workspace.id, deletedAt: null, isTemplate: false, completedAt: range } });

@@ -10,9 +10,7 @@ export const MODULES = [
   "notes",
   "goals",
   "habits",
-  "finance",
-  "crm",
-  "mentees",
+  // Roteiros (a chave antiga "content" foi mantida para não mexer nas permissões já dadas)
   "content",
 ] as const;
 export type ModuleKey = (typeof MODULES)[number];

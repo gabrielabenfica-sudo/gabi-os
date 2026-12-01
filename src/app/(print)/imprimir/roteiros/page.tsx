@@ -1,8 +1,7 @@
 import { requireUser } from "@/server/auth/current";
-import { contentForExport } from "@/server/content";
-import { formatLabel } from "@/lib/content";
-import { todayYmd } from "@/lib/dates";
-import { br, partsInTz } from "@/app/(app)/conteudo/shared";
+import { scriptsForExport } from "@/server/scripts";
+import { SCRIPT_STATUS_LABEL, scriptFormatLabel } from "@/lib/scripts";
+import { brDate as br, todayYmd } from "@/lib/dates";
 import { PrintToolbar } from "@/app/(print)/print-toolbar";
 
 export const metadata = { title: "Roteiros" };
@@ -12,13 +11,8 @@ export default async function ScriptsPrintPage({ searchParams }: { searchParams:
   const sp = await searchParams;
   const tz = user.timezone;
   const ids = (sp.ids ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-  const items = await contentForExport(user.id, ids);
+  const items = await scriptsForExport(user.id, ids);
   const today = todayYmd(tz);
-  const when = (d: Date | null) => {
-    if (!d) return null;
-    const p = partsInTz(d, tz);
-    return p.hm === "12:00" ? br(p.ymd) : `${br(p.ymd)} às ${p.hm}`;
-  };
   const fileTitle = items.length === 1 ? `Roteiro - ${items[0]!.title}` : `Roteiros - ${br(today).replaceAll("/", "-")}`;
 
   return (
@@ -26,7 +20,7 @@ export default async function ScriptsPrintPage({ searchParams }: { searchParams:
       <PrintToolbar
         label={`${items.length} ${items.length === 1 ? "roteiro" : "roteiros"}`}
         fileTitle={fileTitle}
-        backHref="/conteudo?aba=lista"
+        backHref="/roteiros"
         autoPrint={sp.auto !== "0" && items.length > 0}
         breaksToggle={items.length > 1}
       />
@@ -34,26 +28,18 @@ export default async function ScriptsPrintPage({ searchParams }: { searchParams:
         <header className="pr-doc-head">
           <h1>{items.length === 1 ? "Roteiro" : "Roteiros"}</h1>
           <p>
-            {items.length} {items.length === 1 ? "conteúdo" : "conteúdos"}
+            {items.length} {items.length === 1 ? "vídeo" : "vídeos"}
             <br />
             Exportado em {br(today)}
           </p>
         </header>
 
-        {items.length === 0 && <p className="pr-empty">Nenhum conteúdo encontrado. Volte e selecione os roteiros que quer exportar.</p>}
+        {items.length === 0 && <p className="pr-empty">Nenhum roteiro encontrado. Volte e selecione os roteiros que quer exportar.</p>}
 
         {items.map((c, i) => {
-          const recording = when(c.recordingDate);
-          const publish = when(c.publishedAt ?? c.publishDate);
           const sections: { title: string; text: string | null; className?: string; long?: boolean }[] = [
-            { title: "Objetivo", text: c.objective },
-            { title: "Público", text: c.audience },
             { title: "Gancho", text: c.hook, className: "pr-hook" },
-            { title: "Roteiro", text: c.script, className: "pr-script", long: true },
-            { title: "Chamada para ação (CTA)", text: c.cta },
-            { title: "Participantes", text: c.participants },
-            { title: "Referências", text: c.references, long: true },
-            { title: "Observações", text: c.notes, long: true },
+            { title: "Roteiro", text: c.body, className: "pr-script", long: true },
           ];
           return (
             <article key={c.id} className="pr-item" data-script={c.title}>
@@ -63,16 +49,10 @@ export default async function ScriptsPrintPage({ searchParams }: { searchParams:
               </h2>
               <p className="pr-meta">
                 <span>{c.workspace.name}</span>
-                {c.format && <span>{formatLabel(c.format)}</span>}
-                {c.profile && <span>@{c.profile.username}</span>}
-                <span>{c.status.name}</span>
+                <span>{scriptFormatLabel(c.format)}</span>
+                <span>{SCRIPT_STATUS_LABEL[c.status]}</span>
+                {c.postDate && <span>{c.status === "POSTED" ? "Postado" : "Postagem"}: {br(c.postDate)}</span>}
               </p>
-              {(recording || publish) && (
-                <p className="pr-meta">
-                  {recording && <span>Gravação: {recording}</span>}
-                  {publish && <span>{c.publishedAt ? "Publicado" : "Publicação"}: {publish}</span>}
-                </p>
-              )}
               {sections.map((s) => {
                 const text = s.text?.trim();
                 return text ? (
@@ -82,7 +62,7 @@ export default async function ScriptsPrintPage({ searchParams }: { searchParams:
                   </section>
                 ) : null;
               })}
-              {!c.script?.trim() && (
+              {!c.body?.trim() && (
                 <section className="pr-section">
                   <h3>Roteiro</h3>
                   <p className="pr-text pr-muted">Roteiro ainda não escrito.</p>

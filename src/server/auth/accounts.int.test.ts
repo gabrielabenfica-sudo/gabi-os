@@ -3,7 +3,7 @@ import { db } from "@/server/db";
 import { authenticate, changePassword, isRegistrationOpen, registerUser } from "./accounts";
 import { MAX_FAILED_ATTEMPTS } from "./rate-limit";
 import { createTestUser, TEST_PASSWORD } from "../../../tests/factories";
-import { DEFAULT_MAAS_AREAS, DEFAULT_PIPELINE_STAGES, DEFAULT_TASK_STATUSES, DEFAULT_CONTENT_STATUSES } from "@/server/bootstrap";
+import { DEFAULT_TASK_STATUSES } from "@/server/bootstrap";
 
 describe("cadastro", () => {
   it("primeira conta vira administradora com os três ambientes e estruturas padrão", async () => {
@@ -25,13 +25,7 @@ describe("cadastro", () => {
       const member = await db.workspaceMember.findUnique({ where: { workspaceId_userId: { workspaceId: ws.id, userId: user.id } } });
       expect(member?.role).toBe("OWNER");
       expect(await db.taskStatus.count({ where: { workspaceId: ws.id } })).toBe(DEFAULT_TASK_STATUSES.length);
-      expect(await db.contentStatus.count({ where: { workspaceId: ws.id } })).toBe(DEFAULT_CONTENT_STATUSES.length);
     }
-    const mentoria = workspaces.find((w) => w.kind === "MENTORIA")!;
-    expect(await db.pipelineStage.count({ where: { workspaceId: mentoria.id } })).toBe(DEFAULT_PIPELINE_STAGES.length);
-    expect(await db.maasArea.count({ where: { userId: user.id } })).toBe(DEFAULT_MAAS_AREAS.length);
-    const pessoal = workspaces.find((w) => w.kind === "PESSOAL")!;
-    expect(await db.financialCategory.count({ where: { workspaceId: pessoal.id, kind: "EXPENSE" } })).toBeGreaterThan(5);
   });
 
   it("fecha o cadastro depois da primeira conta, salvo com ALLOW_REGISTRATION", async () => {

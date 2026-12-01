@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { db } from "@/server/db";
 import { AppError } from "@/server/errors";
-import { buildMonthlyReview, buildWeeklyReview } from "@/server/notifications";
+import { buildMonthlyReview, buildWeeklyReview } from "@/server/review-digest";
 import { addDaysYmd, dateToYmd, endOfMonthYmd, startOfMonthYmd, startOfWeekYmd, todayYmd, ymdToDate } from "@/lib/dates";
 
 /**

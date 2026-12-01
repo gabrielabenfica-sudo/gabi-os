@@ -18,10 +18,7 @@ const MODULES = [
   { key: "notes", label: "Anotações" },
   { key: "habits", label: "Hábitos" },
   { key: "goals", label: "Metas" },
-  { key: "content", label: "Conteúdo" },
-  { key: "crm", label: "CRM" },
-  { key: "mentees", label: "Mentorados", sensitive: true },
-  { key: "finance", label: "Financeiro", sensitive: true },
+  { key: "content", label: "Roteiros" },
 ] as const;
 const ROLES = [
   { value: "EDITOR", label: "Editora (cria e altera)" },
@@ -135,7 +132,7 @@ function ModulePicker({ value, onChange, idPrefix, disabled }: { value: string[]
         {MODULES.map((m) => (
           <label key={m.key} className="flex items-center gap-1.5 text-sm" htmlFor={`${idPrefix}-${m.key}`}>
             <Checkbox id={`${idPrefix}-${m.key}`} disabled={disabled} checked={value.includes(m.key)} onChange={(e) => onChange(e.target.checked ? [...value, m.key] : value.filter((x) => x !== m.key))} />
-            {m.label}{"sensitive" in m && <span className="text-xs text-warning">(sensível)</span>}
+            {m.label}
           </label>
         ))}
       </div>

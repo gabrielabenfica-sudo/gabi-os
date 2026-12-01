@@ -9,6 +9,13 @@ export const GOAL_TYPES = [
   { value: "HABIT", label: "Hábitos" },
   { value: "DEVELOPMENT", label: "Desenvolvimento" },
 ] as const;
+/** Áreas da vida usadas para agrupar os objetivos. */
+export const OBJECTIVE_AREAS = [
+  "Saúde", "Desenvolvimento intelectual", "Equilíbrio emocional", "Vida espiritual",
+  "Família", "Relacionamentos", "Vida social", "Realização profissional",
+  "Finanças", "Qualidade de vida", "Propósito", "Contribuição",
+];
+
 export const goalTypeLabel = (v: string) => GOAL_TYPES.find((t) => t.value === v)?.label ?? v;
 
 export const GOAL_STATUS_LABEL: Record<string, string> = {
@@ -33,16 +40,6 @@ export type GoalUnit = "BRL" | "COUNT" | "PERCENT";
  * indicador se aplica (vazio = qualquer). Valores monetários somam os meses do período.
  */
 export const AUTO_METRICS = [
-  { value: "mentoria.revenue", label: "Faturamento da Mentoria", unit: "BRL", kinds: ["MENTORIA"], direction: "UP" },
-  { value: "mentoria.profit", label: "Lucro da Mentoria", unit: "BRL", kinds: ["MENTORIA"], direction: "UP" },
-  { value: "mentoria.sales", label: "Número de vendas da Mentoria", unit: "COUNT", kinds: ["MENTORIA"], direction: "UP" },
-  { value: "crm.newLeads", label: "Novos leads", unit: "COUNT", kinds: ["MENTORIA"], direction: "UP" },
-  { value: "crm.conversion", label: "Taxa de conversão do funil", unit: "PERCENT", kinds: ["MENTORIA"], direction: "UP" },
-  { value: "pessoal.result", label: "Resultado pessoal (receitas − despesas)", unit: "BRL", kinds: ["PESSOAL"], direction: "UP" },
-  { value: "pessoal.expenses", label: "Despesas pessoais", unit: "BRL", kinds: ["PESSOAL"], direction: "DOWN" },
-  { value: "pessoal.reserves", label: "Reservas (saldo atual)", unit: "BRL", kinds: ["PESSOAL"], direction: "UP" },
-  { value: "turbo.compensation", label: "Remuneração TURBO recebida", unit: "BRL", kinds: ["TURBO"], direction: "UP" },
-  { value: "content.published", label: "Conteúdos publicados", unit: "COUNT", kinds: [], direction: "UP" },
   { value: "tasks.done", label: "Tarefas concluídas", unit: "COUNT", kinds: [], direction: "UP" },
   { value: "habits.rate", label: "Realização dos hábitos", unit: "PERCENT", kinds: [], direction: "UP" },
 ] as const satisfies readonly { value: string; label: string; unit: GoalUnit; kinds: readonly string[]; direction: "UP" | "DOWN" }[];

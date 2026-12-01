@@ -24,7 +24,7 @@ const contentSchema = z
   .passthrough()
   .refine((v) => JSON.stringify(v).length < 2_000_000, "A anotação é grande demais.");
 
-export const LINKABLE = ["task", "event", "project", "mentee", "lead", "content"] as const;
+export const LINKABLE = ["task", "event", "project", "script"] as const;
 export type LinkableType = (typeof LINKABLE)[number];
 
 // ─── Cadernos (pastas) ─────────────────────────────────────────
@@ -199,16 +199,8 @@ async function entityWorkspace(type: LinkableType, id: string): Promise<{ worksp
       const p = await db.project.findUnique({ where: { id }, select: { workspaceId: true, name: true } });
       return p && { workspaceId: p.workspaceId, label: p.name };
     }
-    case "mentee": {
-      const m = await db.mentee.findFirst({ where: { id, deletedAt: null }, select: { workspaceId: true, name: true } });
-      return m && { workspaceId: m.workspaceId, label: m.name };
-    }
-    case "lead": {
-      const l = await db.lead.findFirst({ where: { id, deletedAt: null }, select: { workspaceId: true, name: true } });
-      return l && { workspaceId: l.workspaceId, label: l.name };
-    }
-    case "content": {
-      const c = await db.contentItem.findFirst({ where: { id, deletedAt: null }, select: { workspaceId: true, title: true } });
+    case "script": {
+      const c = await db.script.findFirst({ where: { id, deletedAt: null }, select: { workspaceId: true, title: true } });
       return c && { workspaceId: c.workspaceId, label: c.title };
     }
   }
