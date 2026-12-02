@@ -8,12 +8,12 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Field, Input, Select } from "@/components/ui/form-controls";
-import { EmptyState, PageHeader, Segmented, WsDot } from "@/components/ui/misc";
+import { EmptyState, Segmented, WsDot } from "@/components/ui/misc";
 import { useConfirm } from "@/components/ui/confirm";
 import { addDaysYmd, eachDayYmd, weekdayOfYmd } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import type { HabitView } from "@/server/habits";
-import { createHabitAction, deleteHabitAction, setHabitActiveAction, setHabitEntryAction, updateHabitAction } from "./actions";
+import { createHabitAction, deleteHabitAction, setHabitActiveAction, setHabitEntryAction, updateHabitAction } from "./habits-actions";
 
 type Ws = { id: string; name: string; color: string; kind: string };
 
@@ -73,15 +73,12 @@ export function HabitsClient({
 
   return (
     <div className="grid gap-5">
-      <PageHeader
-        title="Hábitos e rotina"
-        description="Acompanhe a constância. Dia não marcado reduz o percentual, mas não vira pendência."
-        actions={
-          <Button onClick={() => setEditing("new")}>
-            <Plus /> Novo hábito
-          </Button>
-        }
-      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">Acompanhe a constância. Dia não marcado reduz o percentual, mas não vira pendência.</p>
+        <Button onClick={() => setEditing("new")}>
+          <Plus /> Novo hábito
+        </Button>
+      </div>
 
       <div className="flex flex-wrap items-center gap-3">
         <Segmented

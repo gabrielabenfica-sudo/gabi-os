@@ -1,482 +1,248 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import {
-  AlertTriangle, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Clapperboard, Copy, FileDown, ListChecks, MoreHorizontal, Pencil, Plus, Repeat, Save, Sun, Trash2,
-} from "lucide-react";
-import { toast } from "sonner";
+import { usePathname, useRouter } from "next/navigation";
+import { CalendarCheck, ChevronLeft, ChevronRight, ClipboardList, Copy, FileDown, MoreHorizontal, Plus, Repeat, Tags, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Field, Input, Select, Textarea } from "@/components/ui/form-controls";
-import { Checkbox, EmptyState, PageHeader, WsDot } from "@/components/ui/misc";
+import { Field, Input } from "@/components/ui/form-controls";
+import { Segmented } from "@/components/ui/misc";
 import { useConfirm } from "@/components/ui/confirm";
-import { addDaysYmd, weekdayOfYmd } from "@/lib/dates";
-import { durationLabel, findOverlaps, longDate, routineKey, routineProgress, WEEKDAY_NAME, WEEKDAY_SHORT, weekdaysLabel } from "@/lib/routine";
-import { cn } from "@/lib/utils";
-import type { DayContextEntry, RoutineItemView, TemplateItemView } from "@/server/routine";
-import {
-  applyRoutineTemplateAction, clearRoutineDayAction, copyRoutineDayAction, createRoutineItemAction, createTemplateItemAction, deleteRoutineItemAction,
-  deleteTemplateItemAction, saveDayAsTemplateAction, setRoutineItemDoneAction, updateRoutineItemAction, updateTemplateItemAction,
-} from "./actions";
+import { addDaysYmd, addMonthsYm, formatYm, formatYmdBR, startOfWeekYmd, weekdayOfYmd } from "@/lib/dates";
+import { isVisible, longDate } from "@/lib/routine";
+import type { DayContextEntry, DayPlanView, MonthDay, RoutineIndicators, RoutinePanel } from "@/server/routine";
+import { ActivityDialog, type ActivityDialogMode } from "./activity-dialog";
+import { PlanDialog, ReviewDialog } from "./plan-dialogs";
+import { CategoriesDialog, RecurrencesDialog } from "./manage-dialogs";
+import { TodayView } from "./today-view";
+import { WeekView } from "./week-view";
+import { MonthView } from "./month-view";
+import { IndicatorsView } from "./indicators-view";
+import { useRun, WeekdayPicker, type RoutineItemView, type Support } from "./shared";
+import { clearRoutineDayAction, copyRoutineDayAction, deleteRoutineItemAction, duplicateRoutineItemAction, saveDayAsRecurrenceAction } from "./actions";
 
-type Ws = { id: string; name: string; color: string };
-type Result<T = unknown> = { ok: true; data: T; message?: string } | { ok: false; error: string };
+export type Tab = "hoje" | "semana" | "mes" | "habitos" | "indicadores";
+const TAB_OPTIONS: { value: Tab; label: string }[] = [
+  { value: "hoje", label: "Hoje" },
+  { value: "semana", label: "Semana" },
+  { value: "mes", label: "Mês" },
+  { value: "habitos", label: "Hábitos" },
+  { value: "indicadores", label: "Indicadores" },
+];
 
 export function RoutineClient({
-  date, today, items, template, context, workspaces,
-}: { date: string; today: string; items: RoutineItemView[]; template: TemplateItemView[]; context: DayContextEntry[]; workspaces: Ws[] }) {
+  tab, today, date, month, greeting, firstName, panel, plan, dayItems, support, context, weekItems, monthDays, indicators, habits,
+}: {
+  tab: Tab;
+  today: string;
+  date: string;
+  month: string;
+  greeting: string;
+  firstName: string;
+  panel: RoutinePanel;
+  plan: DayPlanView | null;
+  dayItems: RoutineItemView[];
+  support: Support;
+  context: DayContextEntry[] | null;
+  weekItems: RoutineItemView[] | null;
+  monthDays: MonthDay[] | null;
+  indicators: RoutineIndicators | null;
+  habits: React.ReactNode;
+}) {
   const router = useRouter();
+  const pathname = usePathname();
+  const run = useRun();
   const confirm = useConfirm();
-  const [editing, setEditing] = React.useState<RoutineItemView | null>(null);
-  const [dialog, setDialog] = React.useState<"template" | "copy" | "save" | null>(null);
-  const [pending, setPending] = React.useState<Set<string>>(new Set());
+  const [activity, setActivity] = React.useState<ActivityDialogMode | null>(null);
+  const [dialog, setDialog] = React.useState<"plan" | "review" | "recurrences" | "categories" | "copy" | "repeat" | null>(null);
 
-  const go = (d: string) => router.push(d === today ? "/rotina" : `/rotina?dia=${d}`);
-  const handle = async <T,>(p: Promise<Result<T>>) => {
-    const r = await p;
-    if (!r.ok) {
-      toast.error(r.error);
-      return false;
-    }
-    if (r.message) toast.success(r.message);
-    router.refresh();
-    return true;
+  const go = (next: { aba?: Tab; dia?: string; mes?: string }) => {
+    const p = new URLSearchParams();
+    const aba = next.aba ?? tab;
+    const dia = next.dia ?? date;
+    if (aba !== "hoje") p.set("aba", aba);
+    if (dia !== today) p.set("dia", dia);
+    const mes = next.mes ?? (next.dia ? undefined : month);
+    if (aba === "mes" && mes && mes !== dia.slice(0, 7)) p.set("mes", mes);
+    const qs = p.toString();
+    router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
+  const openDay = (d: string) => go({ aba: "hoje", dia: d });
 
-  const overlaps = findOverlaps(items);
-  const progress = routineProgress(items);
-  const weekday = weekdayOfYmd(date);
-  const templateForDay = template.filter((t) => t.weekdays.includes(weekday));
-  const keys = new Set(items.map(routineKey));
+  const dayVisible = dayItems.filter(isVisible);
+  const weekStart = startOfWeekYmd(date);
   const relative = date === today ? "Hoje" : date === addDaysYmd(today, 1) ? "Amanhã" : date === addDaysYmd(today, -1) ? "Ontem" : null;
 
-  const toggle = async (item: RoutineItemView) => {
-    setPending((s) => new Set(s).add(item.id));
-    await handle(setRoutineItemDoneAction(item.id, !item.done));
-    setPending((s) => {
-      const n = new Set(s);
-      n.delete(item.id);
-      return n;
+  const remove = async (i: RoutineItemView) => {
+    const ok = await confirm({
+      title: `Excluir “${i.title}”?`,
+      description: i.recurrenceId ? "Remove só a ocorrência deste dia. A recorrência continua nos outros dias." : "Essa ação não pode ser desfeita.",
+      confirmLabel: "Excluir",
+      danger: true,
     });
+    if (!ok) return false;
+    return (await run(deleteRoutineItemAction(i.id))).ok;
+  };
+
+  const actions = {
+    onNew: (d: string) => setActivity({ kind: "new", date: d }),
+    onEdit: (i: RoutineItemView) => setActivity({ kind: "edit", item: i }),
+    onDuplicate: (i: RoutineItemView) => void run(duplicateRoutineItemAction(i.id)),
+    onDelete: (i: RoutineItemView) => void remove(i),
+    onCopyDay: () => setDialog("copy"),
   };
 
   return (
-    <div className="grid gap-5">
-      <PageHeader
-        title="Rotina do dia"
-        description="Monte os blocos do seu dia, marque o que foi feito e exporte em PDF."
-        actions={
-          <>
-            <Button variant="outline" onClick={() => setDialog("template")}><Repeat /> Rotina padrão</Button>
-            <Button variant="outline" asChild>
-              <a href={`/imprimir/rotina?dia=${date}`} target="_blank" rel="noreferrer" data-testid="routine-pdf"><FileDown /> Exportar PDF</a>
-            </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="icon" aria-label="Mais ações da rotina"><MoreHorizontal /></Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => void handle(applyRoutineTemplateAction(date))}><Repeat /> Aplicar rotina padrão</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setDialog("copy")}><Copy /> Copiar de outro dia</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setDialog("save")} disabled={!items.length}><Save /> Salvar como rotina padrão</DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  disabled={!items.length}
-                  className="text-danger"
-                  onSelect={async () => {
-                    if (!(await confirm({ title: "Apagar a rotina deste dia?", description: "Todos os blocos do dia serão removidos.", danger: true, confirmLabel: "Apagar" }))) return;
-                    await handle(clearRoutineDayAction(date));
-                  }}
-                >
-                  <Trash2 /> Apagar rotina do dia
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </>
-        }
-      />
+    <div className="grid gap-4">
+      {/* Painel do dia (sempre sobre hoje) */}
+      <Card className="bg-gradient-to-br from-brand-soft/35 to-transparent p-5" data-testid="routine-panel">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">{greeting}{firstName ? `, ${firstName}` : ""}!</h1>
+            <p className="text-sm text-muted-foreground first-letter:uppercase">{longDate(today)}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => actions.onNew(tab === "hoje" ? date : today)}><Plus /> Nova atividade</Button>
+            <Button size="sm" variant="outline" onClick={() => setDialog("plan")}><ClipboardList /> Planejar meu dia</Button>
+            <Button size="sm" variant="outline" onClick={() => setDialog("review")}><CalendarCheck /> Revisar o dia</Button>
+          </div>
+        </div>
+        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div data-testid="panel-progress">
+            <div className="text-xs text-muted-foreground">Progresso de hoje</div>
+            <div className="text-2xl font-semibold tabular">{panel.today.total ? `${panel.today.percent}%` : "—"}</div>
+            <div
+              className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"
+              role="progressbar"
+              aria-label="Progresso de hoje"
+              aria-valuenow={panel.today.percent}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <div className="h-full bg-primary transition-[width]" style={{ width: `${panel.today.percent}%` }} />
+            </div>
+          </div>
+          <div data-testid="panel-counts">
+            <div className="text-xs text-muted-foreground">Concluídas / pendentes</div>
+            <div className="text-2xl font-semibold tabular">
+              {panel.today.done} <span className="text-base text-muted-foreground">/ {panel.today.pending}</span>
+            </div>
+            {panel.today.skipped > 0 && <div className="text-[11px] text-muted-foreground">{panel.today.skipped} ignorada(s)</div>}
+          </div>
+          <div data-testid="panel-next">
+            <div className="text-xs text-muted-foreground">Próxima atividade</div>
+            {panel.next ? (
+              <div className="mt-1 text-sm font-medium"><span className="tabular">{panel.next.startTime}</span> · {panel.next.title}</div>
+            ) : (
+              <div className="mt-1 text-sm text-muted-foreground">Nada mais com horário hoje.</div>
+            )}
+          </div>
+          <div data-testid="panel-week">
+            <div className="text-xs text-muted-foreground">Consistência da semana</div>
+            <div className="text-2xl font-semibold tabular">{panel.week.percent == null ? "—" : `${panel.week.percent}%`}</div>
+            <div className="text-[11px] text-muted-foreground">{panel.week.daysAccomplished} de {panel.week.daysWithRoutine} dia(s) com 80%+ cumprido</div>
+          </div>
+        </div>
+      </Card>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="icon" aria-label="Dia anterior" onClick={() => go(addDaysYmd(date, -1))}><ChevronLeft /></Button>
-        <Input type="date" aria-label="Dia da rotina" value={date} onChange={(e) => e.target.value && go(e.target.value)} className="w-40" />
-        <Button variant="outline" size="icon" aria-label="Próximo dia" onClick={() => go(addDaysYmd(date, 1))}><ChevronRight /></Button>
-        {date !== today && <Button variant="ghost" size="sm" onClick={() => go(today)}>Hoje</Button>}
-        <h2 className="ml-1 font-semibold first-letter:uppercase" data-testid="routine-date">
-          {relative && <span className="text-primary">{relative} · </span>}
-          {longDate(date)}
-        </h2>
+        <Segmented ariaLabel="Visualização da rotina" value={tab} options={TAB_OPTIONS} onChange={(v) => go({ aba: v })} />
+        <div className="ml-auto flex flex-wrap gap-1">
+          <Button variant="ghost" size="sm" onClick={() => setDialog("recurrences")}><Repeat /> Recorrências</Button>
+          <Button variant="ghost" size="sm" onClick={() => setDialog("categories")}><Tags /> Categorias</Button>
+        </div>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="grid content-start gap-4">
-          <Card className="grid gap-2 p-4">
-            <div className="flex items-center justify-between text-sm">
-              <span className="font-medium">Progresso do dia</span>
-              <span className="tabular text-muted-foreground" data-testid="routine-progress">{progress.done} de {progress.total} · {progress.percent}%</span>
-            </div>
-            <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={progress.percent} aria-valuemin={0} aria-valuemax={100} aria-label="Progresso da rotina">
-              <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${progress.percent}%` }} />
-            </div>
-          </Card>
-
-          <QuickAdd date={date} workspaces={workspaces} onSaved={() => router.refresh()} />
-
-          {items.length === 0 ? (
-            <EmptyState
-              icon={Sun}
-              title="Nenhum bloco neste dia"
-              description="Adicione atividades com horário acima, ou comece pela sua rotina padrão."
-              action={
-                <div className="flex flex-wrap justify-center gap-2">
-                  {templateForDay.length > 0 && <Button size="sm" onClick={() => void handle(applyRoutineTemplateAction(date))}><Repeat /> Aplicar rotina padrão ({templateForDay.length})</Button>}
-                  <Button size="sm" variant="outline" onClick={() => setDialog("copy")}><Copy /> Copiar de outro dia</Button>
-                </div>
-              }
-            />
-          ) : (
-            <ol className="grid gap-2" data-testid="routine-list">
-              {items.map((item) => {
-                const dur = durationLabel(item.startTime, item.endTime);
-                return (
-                  <li
-                    key={item.id}
-                    data-item={item.title}
-                    data-done={item.done ? "1" : "0"}
-                    className={cn("group flex items-start gap-3 rounded-xl border border-border bg-card p-3", item.done && "opacity-70")}
+      {(tab === "hoje" || tab === "semana") && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="icon" aria-label={tab === "semana" ? "Semana anterior" : "Dia anterior"} onClick={() => go({ dia: addDaysYmd(date, tab === "semana" ? -7 : -1) })}><ChevronLeft /></Button>
+          <Input type="date" aria-label="Dia da rotina" value={date} onChange={(e) => e.target.value && go({ dia: e.target.value })} className="w-40" />
+          <Button variant="outline" size="icon" aria-label={tab === "semana" ? "Próxima semana" : "Próximo dia"} onClick={() => go({ dia: addDaysYmd(date, tab === "semana" ? 7 : 1) })}><ChevronRight /></Button>
+          {date !== today && <Button variant="ghost" size="sm" onClick={() => go({ dia: today })}>Hoje</Button>}
+          {tab === "semana" && <span className="text-sm text-muted-foreground">Semana de {formatYmdBR(weekStart)} a {formatYmdBR(addDaysYmd(weekStart, 6))} · arraste para mudar o dia</span>}
+          {tab === "hoje" && (
+            <div className="ml-auto flex gap-2">
+              <Button variant="outline" size="sm" asChild>
+                <a href={`/imprimir/rotina?dia=${date}`} target="_blank" rel="noreferrer" data-testid="routine-pdf"><FileDown /> Imprimir / PDF</a>
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="icon" className="size-8" aria-label="Mais ações da rotina"><MoreHorizontal /></Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => setDialog("copy")}><Copy /> Copiar de outro dia</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setDialog("repeat")} disabled={!dayVisible.some((i) => !i.recurrenceId)}><Repeat /> Repetir este dia nas próximas semanas</DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    disabled={!dayVisible.length}
+                    className="text-danger"
+                    onSelect={async () => {
+                      const ok = await confirm({
+                        title: "Apagar a rotina deste dia?",
+                        description: "As atividades avulsas são excluídas e as recorrentes saem só deste dia.",
+                        danger: true,
+                        confirmLabel: "Apagar",
+                      });
+                      if (ok) await run(clearRoutineDayAction(date));
+                    }}
                   >
-                    <Checkbox
-                      className="mt-1 size-5"
-                      checked={item.done}
-                      disabled={pending.has(item.id)}
-                      onChange={() => void toggle(item)}
-                      aria-label={`${item.title}: ${item.done ? "feito" : "a fazer"}`}
-                    />
-                    <div className="w-24 shrink-0 pt-0.5 text-sm tabular">
-                      {item.startTime ? (
-                        <>
-                          <span className="font-semibold">{item.startTime}</span>
-                          {item.endTime && <span className="text-muted-foreground">–{item.endTime}</span>}
-                          {dur && <span className="block text-xs text-muted-foreground">{dur}</span>}
-                        </>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">Sem horário</span>
-                      )}
-                    </div>
-                    <div className="grid min-w-0 flex-1 gap-1">
-                      <p className={cn("font-medium leading-snug", item.done && "line-through")}>{item.title}</p>
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                        {item.workspace && <span className="flex items-center gap-1"><WsDot color={item.workspace.color} /> {item.workspace.name}</span>}
-                        {overlaps.has(item.id) && <Badge variant="warning"><AlertTriangle className="size-3" /> Conflito de horário</Badge>}
-                      </div>
-                      {item.notes && <p className="whitespace-pre-wrap text-sm text-muted-foreground">{item.notes}</p>}
-                    </div>
-                    <div className="flex shrink-0 gap-0.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
-                      <Button size="icon" variant="ghost" className="size-8" aria-label={`Editar ${item.title}`} onClick={() => setEditing(item)}><Pencil /></Button>
-                      <Button size="icon" variant="ghost" className="size-8" aria-label={`Remover ${item.title}`} onClick={() => void handle(deleteRoutineItemAction(item.id))}><Trash2 /></Button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
+                    <Trash2 /> Apagar rotina do dia
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
           )}
         </div>
+      )}
+      {tab === "mes" && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="icon" aria-label="Mês anterior" onClick={() => go({ mes: addMonthsYm(month, -1) })}><ChevronLeft /></Button>
+          <h2 className="min-w-40 text-center font-semibold first-letter:uppercase" data-testid="routine-month">{formatYm(month)}</h2>
+          <Button variant="outline" size="icon" aria-label="Próximo mês" onClick={() => go({ mes: addMonthsYm(month, 1) })}><ChevronRight /></Button>
+          {month !== today.slice(0, 7) && <Button variant="ghost" size="sm" onClick={() => go({ dia: today, mes: today.slice(0, 7) })}>Mês atual</Button>}
+        </div>
+      )}
 
-        <aside className="grid content-start gap-3">
-          <Card className="grid gap-3 p-4" data-testid="routine-context">
-            <div>
-              <h3 className="font-semibold">Também neste dia</h3>
-              <p className="text-xs text-muted-foreground">Compromissos, prazos e gravações. Use + para colocar na rotina.</p>
-            </div>
-            {context.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Nada na agenda, nas tarefas ou no conteúdo para este dia.</p>
-            ) : (
-              <ul className="grid gap-1.5">
-                {context.map((c) => {
-                  const Icon = c.kind === "event" ? CalendarDays : c.kind === "task" ? ListChecks : Clapperboard;
-                  const inRoutine = keys.has(routineKey(c));
-                  return (
-                    <li key={`${c.kind}-${c.id}`} className="flex items-center gap-2 rounded-lg p-1.5 hover:bg-accent/50" data-context={c.title}>
-                      <Icon className="size-4 shrink-0 text-muted-foreground" />
-                      <Link href={c.href} className="grid min-w-0 flex-1 text-sm hover:underline">
-                        <span className="truncate">{c.title}</span>
-                        <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                          <WsDot color={c.workspace.color} className="size-2" />
-                          {c.startTime ? `${c.startTime}${c.endTime ? `–${c.endTime}` : ""}` : c.kind === "task" ? "Prazo hoje" : "Dia todo"}
-                        </span>
-                      </Link>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="size-7"
-                        disabled={inRoutine}
-                        aria-label={inRoutine ? `${c.title} já está na rotina` : `Adicionar ${c.title} à rotina`}
-                        onClick={() =>
-                          void handle(createRoutineItemAction({ date, title: c.title, startTime: c.startTime, endTime: c.startTime ? c.endTime : null, workspaceId: c.workspace.id }))
-                        }
-                      >
-                        <Plus />
-                      </Button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            <Button variant="ghost" size="sm" asChild className="justify-self-start">
-              <Link href="/agenda?novo=1"><CalendarPlus /> Novo compromisso</Link>
-            </Button>
-          </Card>
-          <Card className="grid gap-2 p-4">
-            <div className="flex items-center justify-between">
-              <h3 className="font-semibold">Rotina padrão de {WEEKDAY_NAME[weekday]}</h3>
-              <Button size="sm" variant="ghost" onClick={() => setDialog("template")}>Editar</Button>
-            </div>
-            {templateForDay.length ? (
-              <ul className="grid gap-1 text-sm">
-                {templateForDay.map((t) => (
-                  <li key={t.id} className="flex gap-2">
-                    <span className="w-12 shrink-0 tabular text-muted-foreground">{t.startTime ?? "—"}</span>
-                    <span className="truncate">{t.title}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-muted-foreground">Sem rotina padrão para este dia da semana.</p>
-            )}
-          </Card>
-        </aside>
-      </div>
+      {tab === "hoje" && context && (
+        <section className="grid gap-3">
+          <h2 className="text-lg font-semibold first-letter:uppercase" data-testid="routine-date">
+            {relative && <span className="text-primary">{relative} · </span>}
+            {longDate(date)}
+          </h2>
+          <TodayView date={date} items={dayItems} plan={plan} context={context} actions={actions} />
+        </section>
+      )}
+      {tab === "semana" && weekItems && (
+        <WeekView weekStart={weekStart} today={today} items={weekItems} onNew={actions.onNew} onEdit={actions.onEdit} onOpenDay={openDay} />
+      )}
+      {tab === "mes" && monthDays && <MonthView today={today} days={monthDays} onOpenDay={openDay} />}
+      {tab === "habitos" && habits}
+      {tab === "indicadores" && indicators && <IndicatorsView data={indicators} />}
 
-      {editing && (
-        <BlockDialog
-          title="Editar bloco"
-          workspaces={workspaces}
-          initial={editing}
-          onClose={() => setEditing(null)}
-          onSubmit={({ weekdays: _w, ...v }) => updateRoutineItemAction(editing.id, { date, ...v })}
-          onDone={() => {
-            setEditing(null);
-            router.refresh();
-          }}
+      {activity && (
+        <ActivityDialog
+          key={activity.kind === "edit" ? activity.item.id : activity.kind}
+          mode={activity}
+          support={support}
+          onClose={() => setActivity(null)}
+          onDelete={
+            activity.kind === "edit"
+              ? async () => {
+                  if (await remove(activity.item)) setActivity(null);
+                }
+              : undefined
+          }
         />
       )}
-      {dialog === "template" && <TemplateDialog template={template} workspaces={workspaces} weekday={weekday} onClose={() => setDialog(null)} />}
-      {dialog === "copy" && <CopyDialog date={date} onClose={() => setDialog(null)} onSubmit={(from) => handle(copyRoutineDayAction(from, date))} />}
-      {dialog === "save" && <SaveTemplateDialog weekday={weekday} onClose={() => setDialog(null)} onSubmit={(days) => handle(saveDayAsTemplateAction(date, days))} />}
+      {dialog === "plan" && <PlanDialog date={date} plan={plan} items={dayItems} onClose={() => setDialog(null)} />}
+      {dialog === "review" && <ReviewDialog date={date} plan={plan} items={dayItems} onClose={() => setDialog(null)} />}
+      {dialog === "recurrences" && <RecurrencesDialog support={support} today={today} onClose={() => setDialog(null)} />}
+      {dialog === "categories" && <CategoriesDialog categories={support.categories} onClose={() => setDialog(null)} />}
+      {dialog === "copy" && <CopyDialog date={date} onClose={() => setDialog(null)} onSubmit={async (from) => (await run(copyRoutineDayAction(from, date))).ok} />}
+      {dialog === "repeat" && <RepeatDayDialog weekday={weekdayOfYmd(date)} onClose={() => setDialog(null)} onSubmit={async (days) => (await run(saveDayAsRecurrenceAction(date, days))).ok} />}
     </div>
-  );
-}
-
-// ─── Adicionar rápido ──────────────────────────────────────────
-
-function QuickAdd({ date, workspaces, onSaved }: { date: string; workspaces: Ws[]; onSaved: () => void }) {
-  const [v, setV] = React.useState({ startTime: "", endTime: "", title: "", workspaceId: "" });
-  const [busy, setBusy] = React.useState(false);
-  const titleRef = React.useRef<HTMLInputElement>(null);
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    const r = await createRoutineItemAction({ date, title: v.title, startTime: v.startTime || null, endTime: v.endTime || null, workspaceId: v.workspaceId || null });
-    setBusy(false);
-    if (!r.ok) return toast.error(r.error);
-    toast.success(r.message);
-    // O próximo bloco costuma começar quando este termina
-    setV((s) => ({ startTime: s.endTime, endTime: "", title: "", workspaceId: s.workspaceId }));
-    titleRef.current?.focus();
-    onSaved();
-  };
-  return (
-    <form onSubmit={submit} className="grid gap-2 rounded-xl border border-dashed border-border p-3 sm:grid-cols-[110px_110px_minmax(0,1fr)_170px_auto] sm:items-end" aria-label="Adicionar bloco">
-      <Field label="Início" htmlFor="rt-start"><Input id="rt-start" type="time" value={v.startTime} onChange={(e) => setV({ ...v, startTime: e.target.value })} /></Field>
-      <Field label="Fim" htmlFor="rt-end"><Input id="rt-end" type="time" value={v.endTime} onChange={(e) => setV({ ...v, endTime: e.target.value })} /></Field>
-      <Field label="Atividade" htmlFor="rt-title">
-        <Input id="rt-title" ref={titleRef} value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} placeholder="Ex.: Gravar Reels, academia, reunião…" maxLength={200} required />
-      </Field>
-      <Field label="Ambiente" htmlFor="rt-ws">
-        <Select id="rt-ws" value={v.workspaceId} onChange={(e) => setV({ ...v, workspaceId: e.target.value })}>
-          <option value="">Nenhum</option>
-          {workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-        </Select>
-      </Field>
-      <Button type="submit" disabled={busy || !v.title.trim()}><Plus /> Adicionar</Button>
-    </form>
-  );
-}
-
-// ─── Formulário de bloco (dia ou rotina padrão) ────────────────
-
-type BlockValues = { title: string; startTime: string | null; endTime: string | null; notes: string | null; workspaceId: string | null };
-
-function BlockDialog({
-  title, workspaces, initial, weekdays, onClose, onSubmit, onDone,
-}: {
-  title: string;
-  workspaces: Ws[];
-  initial?: Partial<BlockValues> & { weekdays?: number[] };
-  weekdays?: boolean;
-  onClose: () => void;
-  onSubmit: (v: BlockValues & { weekdays: number[] }) => Promise<Result>;
-  onDone: () => void;
-}) {
-  const [v, setV] = React.useState({
-    title: initial?.title ?? "",
-    startTime: initial?.startTime ?? "",
-    endTime: initial?.endTime ?? "",
-    notes: initial?.notes ?? "",
-    workspaceId: initial?.workspaceId ?? "",
-    weekdays: initial?.weekdays ?? [0, 1, 2, 3, 4, 5, 6],
-  });
-  const [busy, setBusy] = React.useState(false);
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-md">
-        <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
-        <form
-          className="grid gap-3"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setBusy(true);
-            const r = await onSubmit({ title: v.title, startTime: v.startTime || null, endTime: v.endTime || null, notes: v.notes || null, workspaceId: v.workspaceId || null, weekdays: v.weekdays });
-            setBusy(false);
-            if (!r.ok) return toast.error(r.error);
-            if (r.message) toast.success(r.message);
-            onDone();
-          }}
-        >
-          <Field label="Atividade" htmlFor="bk-title"><Input id="bk-title" value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} maxLength={200} required autoFocus /></Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Início" htmlFor="bk-start"><Input id="bk-start" type="time" value={v.startTime} onChange={(e) => setV({ ...v, startTime: e.target.value })} /></Field>
-            <Field label="Fim" htmlFor="bk-end"><Input id="bk-end" type="time" value={v.endTime} onChange={(e) => setV({ ...v, endTime: e.target.value })} /></Field>
-          </div>
-          <Field label="Ambiente" htmlFor="bk-ws">
-            <Select id="bk-ws" value={v.workspaceId} onChange={(e) => setV({ ...v, workspaceId: e.target.value })}>
-              <option value="">Nenhum</option>
-              {workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-            </Select>
-          </Field>
-          {weekdays && <WeekdayPicker value={v.weekdays} onChange={(d) => setV({ ...v, weekdays: d })} />}
-          <Field label="Observação" htmlFor="bk-notes"><Textarea id="bk-notes" value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} rows={2} maxLength={2000} /></Field>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
-            <Button type="submit" disabled={busy}>Salvar</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function WeekdayPicker({ value, onChange }: { value: number[]; onChange: (d: number[]) => void }) {
-  // Segunda primeiro, domingo no fim
-  const order = [1, 2, 3, 4, 5, 6, 0];
-  return (
-    <div className="grid gap-1.5">
-      <span className="text-sm font-medium">Dias da semana</span>
-      <div className="flex flex-wrap gap-1" role="group" aria-label="Dias da semana">
-        {order.map((d) => {
-          const on = value.includes(d);
-          return (
-            <button
-              key={d}
-              type="button"
-              aria-pressed={on}
-              aria-label={WEEKDAY_NAME[d]}
-              onClick={() => onChange(on ? value.filter((x) => x !== d) : [...value, d])}
-              className={cn("h-8 min-w-11 rounded-md border px-2 text-xs font-medium", on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:bg-accent")}
-            >
-              {WEEKDAY_SHORT[d]}
-            </button>
-          );
-        })}
-      </div>
-      <div className="flex gap-2 text-xs">
-        <button type="button" className="text-primary hover:underline" onClick={() => onChange([1, 2, 3, 4, 5])}>Seg a Sex</button>
-        <button type="button" className="text-primary hover:underline" onClick={() => onChange([0, 1, 2, 3, 4, 5, 6])}>Todos</button>
-      </div>
-    </div>
-  );
-}
-
-// ─── Rotina padrão ─────────────────────────────────────────────
-
-function TemplateDialog({ template, workspaces, weekday, onClose }: { template: TemplateItemView[]; workspaces: Ws[]; weekday: number; onClose: () => void }) {
-  const router = useRouter();
-  const confirm = useConfirm();
-  const [form, setForm] = React.useState<TemplateItemView | "new" | null>(null);
-  const [day, setDay] = React.useState<number | "all">("all");
-  const shown = day === "all" ? template : template.filter((t) => t.weekdays.includes(day));
-
-  if (form) {
-    return (
-      <BlockDialog
-        title={form === "new" ? "Novo bloco da rotina padrão" : "Editar bloco da rotina padrão"}
-        workspaces={workspaces}
-        weekdays
-        initial={form === "new" ? { weekdays: day === "all" ? [0, 1, 2, 3, 4, 5, 6] : [day] } : form}
-        onClose={() => setForm(null)}
-        onSubmit={(v) => (form === "new" ? createTemplateItemAction(v) : updateTemplateItemAction(form.id, v))}
-        onDone={() => {
-          setForm(null);
-          router.refresh();
-        }}
-      />
-    );
-  }
-
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90dvh] max-w-xl overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Rotina padrão</DialogTitle>
-          <DialogDescription>Blocos que se repetem. Em qualquer dia, use “Aplicar rotina padrão” para trazê-los.</DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-wrap items-center gap-2">
-          <Select aria-label="Filtrar por dia da semana" value={String(day)} onChange={(e) => setDay(e.target.value === "all" ? "all" : Number(e.target.value))} className="w-44">
-            <option value="all">Todos os dias</option>
-            {[1, 2, 3, 4, 5, 6, 0].map((d) => <option key={d} value={d}>{WEEKDAY_NAME[d]}{d === weekday ? " (este dia)" : ""}</option>)}
-          </Select>
-          <Button size="sm" className="ml-auto" onClick={() => setForm("new")}><Plus /> Novo bloco</Button>
-        </div>
-        {shown.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">Nenhum bloco na rotina padrão{day === "all" ? "" : ` de ${WEEKDAY_NAME[day]}`}.</p>
-        ) : (
-          <ul className="grid gap-1.5" data-testid="template-list">
-            {shown.map((t) => (
-              <li key={t.id} className="flex items-center gap-3 rounded-lg border border-border p-2.5" data-template={t.title}>
-                <span className="w-24 shrink-0 text-sm tabular">{t.startTime ? `${t.startTime}${t.endTime ? `–${t.endTime}` : ""}` : <span className="text-xs text-muted-foreground">Sem horário</span>}</span>
-                <div className="grid min-w-0 flex-1">
-                  <span className="truncate text-sm font-medium">{t.title}</span>
-                  <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                    {t.workspace && <WsDot color={t.workspace.color} className="size-2" />}
-                    {weekdaysLabel(t.weekdays)}
-                  </span>
-                </div>
-                <Button size="icon" variant="ghost" className="size-8" aria-label={`Editar ${t.title}`} onClick={() => setForm(t)}><Pencil /></Button>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="size-8"
-                  aria-label={`Remover ${t.title} da rotina padrão`}
-                  onClick={async () => {
-                    if (!(await confirm({ title: "Remover da rotina padrão?", description: "Os dias que já receberam este bloco não mudam.", danger: true, confirmLabel: "Remover" }))) return;
-                    const r = await deleteTemplateItemAction(t.id);
-                    if (!r.ok) return toast.error(r.error);
-                    toast.success(r.message);
-                    router.refresh();
-                  }}
-                >
-                  <Trash2 />
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </DialogContent>
-    </Dialog>
   );
 }
 
@@ -488,7 +254,7 @@ function CopyDialog({ date, onClose, onSubmit }: { date: string; onClose: () => 
       <DialogContent className="max-w-sm">
         <DialogHeader>
           <DialogTitle>Copiar de outro dia</DialogTitle>
-          <DialogDescription>Os blocos entram neste dia como “a fazer”. O que já existir não é duplicado.</DialogDescription>
+          <DialogDescription>As atividades entram neste dia como pendentes. O que já existir não é duplicado.</DialogDescription>
         </DialogHeader>
         <form
           className="grid gap-3"
@@ -511,15 +277,15 @@ function CopyDialog({ date, onClose, onSubmit }: { date: string; onClose: () => 
   );
 }
 
-function SaveTemplateDialog({ weekday, onClose, onSubmit }: { weekday: number; onClose: () => void; onSubmit: (days: number[]) => Promise<boolean> }) {
+function RepeatDayDialog({ weekday, onClose, onSubmit }: { weekday: number; onClose: () => void; onSubmit: (days: number[]) => Promise<boolean> }) {
   const [days, setDays] = React.useState<number[]>([weekday]);
   const [busy, setBusy] = React.useState(false);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-sm">
         <DialogHeader>
-          <DialogTitle>Salvar como rotina padrão</DialogTitle>
-          <DialogDescription>Os blocos deste dia passam a fazer parte da rotina padrão nos dias escolhidos.</DialogDescription>
+          <DialogTitle>Repetir este dia</DialogTitle>
+          <DialogDescription>As atividades avulsas deste dia viram recorrências nos dias da semana escolhidos, a partir deste dia.</DialogDescription>
         </DialogHeader>
         <form
           className="grid gap-3"
@@ -534,7 +300,7 @@ function SaveTemplateDialog({ weekday, onClose, onSubmit }: { weekday: number; o
           <WeekdayPicker value={days} onChange={setDays} />
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
-            <Button type="submit" disabled={busy || !days.length}><Save /> Salvar</Button>
+            <Button type="submit" disabled={busy || !days.length}><Repeat /> Repetir</Button>
           </DialogFooter>
         </form>
       </DialogContent>

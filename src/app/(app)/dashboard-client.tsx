@@ -169,7 +169,7 @@ function Indicators({ data, period }: { data: DashboardData; period: DashboardPe
       <Kpi label="Em andamento" value={data.stats.inProgress} href="/tarefas" />
       <Kpi label={period === "today" ? "Concluídas hoje" : "Concluídas no período"} value={data.stats.doneInRange} tone={data.stats.doneInRange ? "success" : undefined} />
       <Kpi label="Atrasadas" value={data.stats.overdue} tone={data.stats.overdue ? "danger" : undefined} href="/tarefas?view=lista&atrasadas=1" />
-      <Kpi label="Hábitos hoje" value={data.habits.expectedToday ? `${data.habits.doneToday}/${data.habits.expectedToday}` : "—"} href="/habitos" />
+      <Kpi label="Hábitos hoje" value={data.habits.expectedToday ? `${data.habits.doneToday}/${data.habits.expectedToday}` : "—"} href="/rotina?aba=habitos" />
     </section>
   );
 }
@@ -298,7 +298,7 @@ function HabitsCard({ data }: { data: DashboardData }) {
       <CardContent>
         {data.habits.count === 0 ? (
           <p className="text-sm text-muted-foreground">
-            Nenhum hábito cadastrado. <Link href="/habitos?novo=1" className="text-primary hover:underline">Criar hábito</Link>
+            Nenhum hábito cadastrado. <Link href="/rotina?aba=habitos&novo=1" className="text-primary hover:underline">Criar hábito</Link>
           </p>
         ) : (
           <ul className="flex flex-wrap gap-2">
