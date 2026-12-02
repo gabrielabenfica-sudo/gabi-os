@@ -42,6 +42,7 @@ export function AgendaClient({
   projects,
   openEventId,
   openNew,
+  tabs,
 }: {
   workspaces: AgendaWs[];
   initialVisible: string[];
@@ -51,6 +52,7 @@ export function AgendaClient({
   projects: ProjectRef[];
   openEventId: string | null;
   openNew: boolean;
+  tabs?: React.ReactNode;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -142,13 +144,14 @@ export function AgendaClient({
     <div className="grid gap-4">
       <PageHeader
         title="Agenda"
-        description="Compromissos dos três ambientes juntos, para não marcar nada em cima de nada."
+        description="Seus compromissos e a sua Google Agenda. Na aba Postagens ficam os roteiros no dia em que cada vídeo vai ao ar."
         actions={
           <Button onClick={() => setDialog({ mode: "new" })}>
             <Plus /> Novo compromisso
           </Button>
         }
       />
+      {tabs}
 
       <div className="flex flex-wrap items-center gap-3">
         <Segmented ariaLabel="Visualização da agenda" value={view} options={VIEWS} onChange={changeView} size="sm" />

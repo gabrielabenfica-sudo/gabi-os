@@ -1,7 +1,7 @@
 import { requireUser } from "@/server/auth/current";
 import { scriptsForExport } from "@/server/scripts";
 import { SCRIPT_STATUS_LABEL, scriptFormatLabel } from "@/lib/scripts";
-import { brDate as br, todayYmd } from "@/lib/dates";
+import { formatYmdBR as br, todayYmd } from "@/lib/dates";
 import { PrintToolbar } from "@/app/(print)/print-toolbar";
 
 export const metadata = { title: "Roteiros" };

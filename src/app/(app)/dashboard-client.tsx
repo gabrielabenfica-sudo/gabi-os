@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import type { DashboardData } from "@/server/dashboard";
 import { formatGoalValue, SITUATION_LABEL } from "@/lib/goals";
 import { SCRIPT_STATUS_LABEL, scriptFormatLabel } from "@/lib/scripts";
-import { brDate } from "@/lib/dates";
+import { formatYmdBR } from "@/lib/dates";
 import { WIDGETS, type DashboardPeriod, type DashboardPrefs, type WidgetId } from "@/lib/dashboard-widgets";
 import { completeTaskFromDashboardAction, saveDashboardPrefsAction, toggleHabitTodayAction } from "./dashboard-actions";
 import { QuickCreateMenu } from "@/components/shell/quick-create";
@@ -384,7 +384,7 @@ function PostsCard({ data }: { data: DashboardData }) {
             {data.postsNext.map((c) => (
               <li key={c.id} className="flex items-center gap-2 text-sm">
                 <Send className="size-4 shrink-0 text-brand" aria-hidden />
-                <span className="w-20 shrink-0 text-xs tabular text-muted-foreground">{brDate(c.postDate!).slice(0, 5)}</span>
+                <span className="w-20 shrink-0 text-xs tabular text-muted-foreground">{formatYmdBR(c.postDate!).slice(0, 5)}</span>
                 <Link href={`/roteiros?r=${c.id}`} className="flex-1 truncate hover:underline">{c.title}</Link>
                 <span className="text-xs text-muted-foreground">{scriptFormatLabel(c.format)} · {SCRIPT_STATUS_LABEL[c.status]}</span>
               </li>
