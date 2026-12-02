@@ -6,6 +6,7 @@ import { listHabits } from "@/server/habits";
 import { taskCardInclude, taskStats } from "@/server/tasks";
 import { listGoals } from "@/server/goals";
 import { listScripts } from "@/server/scripts";
+import { defaultRanges, ensureOccurrences, listRoutineDay, routinePanel } from "@/server/routine";
 import { addDaysYmd, dateToYmd, eachDayYmd, endOfMonthYmd, startOfMonthYmd, startOfWeekYmd, todayYmd, ymdInTz, ymdToDate, zonedToUtc } from "@/lib/dates";
 
 import { WIDGETS } from "@/lib/dashboard-widgets";
@@ -108,6 +109,12 @@ export async function getDashboard(userId: string, tz: string, workspaceFilter: 
     listGoals(userId, { workspace: workspaceFilter, status: "ACTIVE" }, tz),
   ]);
   const postsNext = scriptsNext.filter((s) => s.status !== "POSTED");
+  const postsToday = scriptsNext.filter((s) => s.postDate === today);
+
+  // Rotina de hoje (gera as atividades recorrentes do dia, sem duplicar, como na tela Rotina)
+  await ensureOccurrences(userId, defaultRanges(today), today);
+  const nowHm = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now);
+  const [routineToday, panel] = await Promise.all([listRoutineDay(userId, today), routinePanel(userId, today, nowHm)]);
 
   const expectedToday = habits.filter((h) => h.expectedToday);
   const rated = habits.filter((h) => h.stats.rate !== null);
@@ -130,6 +137,13 @@ export async function getDashboard(userId: string, tz: string, workspaceFilter: 
     priorities: sortedPriorities,
     overdue,
     completionSeries: days.map((d) => ({ day: d, count: perDay.get(d)! })),
+    routine: {
+      summary: panel.today,
+      next: panel.next,
+      items: routineToday.slice(0, 8).map((i) => ({ id: i.id, title: i.title, startTime: i.startTime, status: i.status })),
+      count: routineToday.length,
+    },
+    postsToday: postsToday.length,
     postsNext: postsNext.slice(0, 8),
     postsNextCount: postsNext.length,
     goals: goals.slice(0, 6),

@@ -90,6 +90,7 @@ export function DashboardClient({
     habits: <HabitsCard data={data} />,
     goals: <GoalsCard data={data} />,
     posts: <PostsCard data={data} />,
+    routine: <RoutineCard data={data} />,
     "completion-chart": (
       <Card className="lg:col-span-2">
         <CardHeader><CardTitle>Tarefas concluídas por dia</CardTitle></CardHeader>
@@ -110,7 +111,7 @@ export function DashboardClient({
     <div className="grid gap-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-sm capitalize text-muted-foreground">{dateLabel}</p>
+          <p className="text-sm text-muted-foreground first-letter:uppercase">{dateLabel}</p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">{greeting}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{workspaceLabel} · {periodText}</p>
         </div>
@@ -162,13 +163,15 @@ function Kpi({ label, value, hint, tone, href }: { label: string; value: React.R
 
 function Indicators({ data, period }: { data: DashboardData; period: DashboardPeriod }) {
   return (
-    <section className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:col-span-2 xl:grid-cols-7" aria-label="Indicadores">
+    <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5 lg:col-span-2 xl:grid-cols-9" aria-label="Indicadores">
+      <Kpi label="Rotina de hoje" value={data.routine.summary.total ? `${data.routine.summary.percent}%` : "—"} href="/rotina" />
       <Kpi label="Compromissos hoje" value={data.eventsTodayCount} href="/agenda?v=timeGridDay" />
       <Kpi label="Compromissos na semana" value={data.eventsWeekCount} href="/agenda?v=timeGridWeek" />
       <Kpi label="Tarefas pendentes" value={data.stats.pending} href="/tarefas?view=lista" />
       <Kpi label="Em andamento" value={data.stats.inProgress} href="/tarefas" />
       <Kpi label={period === "today" ? "Concluídas hoje" : "Concluídas no período"} value={data.stats.doneInRange} tone={data.stats.doneInRange ? "success" : undefined} />
       <Kpi label="Atrasadas" value={data.stats.overdue} tone={data.stats.overdue ? "danger" : undefined} href="/tarefas?view=lista&atrasadas=1" />
+      <Kpi label="Postagens hoje" value={data.postsToday} href="/agenda?aba=postagens" />
       <Kpi label="Hábitos hoje" value={data.habits.expectedToday ? `${data.habits.doneToday}/${data.habits.expectedToday}` : "—"} href="/rotina?aba=habitos" />
     </section>
   );
@@ -363,6 +366,42 @@ function GoalsCard({ data }: { data: DashboardData }) {
               );
             })}
           </ul>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function RoutineCard({ data }: { data: DashboardData }) {
+  const r = data.routine;
+  return (
+    <Card>
+      <CardHeader className="flex-row items-center justify-between">
+        <CardTitle>Rotina do dia</CardTitle>
+        <Link href="/rotina" className="text-xs text-primary hover:underline">Rotina</Link>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        {r.count === 0 ? (
+          <p className="text-sm text-muted-foreground">Nenhuma atividade para hoje. <Link href="/rotina" className="text-primary hover:underline">Planejar o dia</Link></p>
+        ) : (
+          <>
+            <div className="grid gap-1">
+              <div className="flex items-baseline justify-between text-sm">
+                <span className="text-muted-foreground">{r.summary.done} de {r.summary.total} atividades</span>
+                <span className="font-semibold tabular">{r.summary.percent}%</span>
+              </div>
+              <div className="h-1.5 rounded-full bg-muted" aria-hidden><div className="h-1.5 rounded-full bg-primary" style={{ width: `${r.summary.percent}%` }} /></div>
+              {r.next && <p className="text-xs text-muted-foreground">Próxima: <span className="tabular">{r.next.startTime}</span> · {r.next.title}</p>}
+            </div>
+            <ul className="grid gap-1.5">
+              {r.items.map((i) => (
+                <li key={i.id} className="flex gap-2 text-sm">
+                  <span className="w-12 shrink-0 tabular text-muted-foreground">{i.startTime ?? "—"}</span>
+                  <span className={cn("truncate", (i.status === "DONE" || i.status === "SKIPPED") && "text-muted-foreground line-through")}>{i.title}</span>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </CardContent>
     </Card>

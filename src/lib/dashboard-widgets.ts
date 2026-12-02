@@ -1,6 +1,7 @@
 /** Cartões do Dashboard (compartilhado entre servidor e cliente). */
 export const WIDGETS = [
   { id: "tasks-summary", label: "Indicadores do período" },
+  { id: "routine", label: "Rotina do dia" },
   { id: "next-event", label: "Próximo compromisso" },
   { id: "agenda", label: "Compromissos do período" },
   { id: "priorities", label: "Prioridades" },
