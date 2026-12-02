@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  Archive, ArchiveRestore, CheckCircle2, Copy, FileText, LayoutTemplate, Link2, Plus, RotateCcw, Trash2, X,
+  Archive, ArchiveRestore, CalendarDays, CheckCircle2, Copy, FileText, LayoutTemplate, Link2, Plus, RotateCcw, Trash2, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import { useConfirm } from "@/components/ui/confirm";
 import { RecurrencePicker } from "@/components/forms/recurrence-picker";
 import { PRIORITY_LABEL } from "@/components/priority";
 import { describeRRule } from "@/lib/recurrence";
+import { isRecurringTask, REPEAT_LABEL, TASK_REPEATS, type TaskRepeatValue } from "@/lib/task-days";
 import { cn } from "@/lib/utils";
 import type { TaskDetail } from "@/server/tasks";
 import type { TaskMeta } from "./types";
@@ -34,6 +35,9 @@ type FormValues = {
   startDate: string;
   dueDate: string;
   rrule: string | null;
+  repeat: TaskRepeatValue;
+  repeatUntil: string;
+  inAgenda: boolean;
   estimateMinutes: string;
   labelIds: string[];
   links: { title: string; url: string }[];
@@ -53,7 +57,15 @@ const HISTORY_LABEL: Record<string, string> = {
   projectId: "Projeto",
   archived: "Arquivada",
   unarchived: "Desarquivada",
+  repeat: "Repetição",
+  repeatUntil: "Repetir até",
+  completion: "Dia marcado",
 };
+
+function historyText(field: string, value: string | null) {
+  if (value && field === "repeat") return REPEAT_LABEL[value as TaskRepeatValue] ?? value;
+  return value;
+}
 
 const ymd = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString().slice(0, 10) : "");
 
@@ -69,6 +81,9 @@ function fromDetail(t: TaskDetail): FormValues {
     startDate: ymd(t.startDate),
     dueDate: ymd(t.dueDate),
     rrule: t.rrule,
+    repeat: t.repeat,
+    repeatUntil: ymd(t.repeatUntil),
+    inAgenda: !!t.agendaEventId,
     estimateMinutes: t.estimateMinutes?.toString() ?? "",
     labelIds: t.labels.map((l) => l.labelId),
     links: Array.isArray(t.links) ? (t.links as { title: string; url: string }[]) : [],
@@ -115,6 +130,9 @@ export function TaskDialog({
     startDate: "",
     dueDate: state.mode === "new" && state.dueDate ? state.dueDate : "",
     rrule: null,
+    repeat: "NONE",
+    repeatUntil: "",
+    inAgenda: false,
     estimateMinutes: "",
     labelIds: [],
     links: [],
@@ -144,6 +162,9 @@ export function TaskDialog({
   const wsProjects = meta.projects.filter((p) => p.workspaceId === values.workspaceId);
   const wsLabels = meta.labels.filter((l) => l.workspaceId === values.workspaceId);
 
+  const recurring = isRecurringTask(values);
+  const canAgenda = meta.agendaWorkspaceIds.includes(values.workspaceId);
+
   const payload = () => ({
     title: values.title,
     description: values.description || null,
@@ -153,7 +174,11 @@ export function TaskDialog({
     priority: values.priority,
     startDate: values.startDate || null,
     dueDate: values.dueDate || null,
-    rrule: values.rrule,
+    rrule: recurring ? null : values.rrule,
+    repeat: values.repeat,
+    repeatUntil: recurring ? values.repeatUntil || null : null,
+    // Sem permissão de agenda o campo nem é enviado (o servidor mantém como está)
+    inAgenda: canAgenda ? !recurring && values.inAgenda : undefined,
     estimateMinutes: values.estimateMinutes ? Number(values.estimateMinutes) : null,
     labelIds: values.labelIds,
     links: values.links.filter((l) => l.url.trim()),
@@ -255,16 +280,44 @@ export function TaskDialog({
                 <Field label="Início" htmlFor="task-start">
                   <Input id="task-start" type="date" value={values.startDate} onChange={(e) => set("startDate", e.target.value)} />
                 </Field>
-                <Field label="Prazo" htmlFor="task-due">
+                <Field
+                  label={recurring ? "Começa em" : "Prazo"}
+                  htmlFor="task-due"
+                  hint={recurring && !values.dueDate ? "Escolha o dia em que a repetição começa." : undefined}
+                >
                   <Input id="task-due" type="date" value={values.dueDate} onChange={(e) => set("dueDate", e.target.value)} />
                 </Field>
-                <Field label="Repetição" htmlFor="task-rrule" hint={values.rrule && !values.dueDate ? "Defina um prazo para a repetição funcionar." : undefined}>
-                  <RecurrencePicker id="task-rrule" value={values.rrule} onChange={(r) => set("rrule", r)} />
+                <Field label="Repetição" htmlFor="task-repeat">
+                  <Select id="task-repeat" value={values.repeat} onChange={(e) => set("repeat", e.target.value as TaskRepeatValue)}>
+                    {TASK_REPEATS.map((r) => (
+                      <option key={r} value={r}>{REPEAT_LABEL[r]}</option>
+                    ))}
+                  </Select>
                 </Field>
+                {recurring && (
+                  <Field label="Repetir até" htmlFor="task-repeat-until" hint="Em branco: sem data para terminar.">
+                    <Input id="task-repeat-until" type="date" min={values.dueDate || undefined} value={values.repeatUntil} onChange={(e) => set("repeatUntil", e.target.value)} />
+                  </Field>
+                )}
+                {!recurring && values.rrule && (
+                  <Field label="Repetição antiga" htmlFor="task-rrule" hint="Ao concluir, cria a próxima tarefa. Troque por uma repetição acima para marcar dia a dia.">
+                    <RecurrencePicker id="task-rrule" value={values.rrule} onChange={(r) => set("rrule", r)} />
+                  </Field>
+                )}
                 <Field label="Tempo estimado (min)" htmlFor="task-estimate">
                   <Input id="task-estimate" type="number" min={0} value={values.estimateMinutes} onChange={(e) => set("estimateMinutes", e.target.value)} />
                 </Field>
               </div>
+
+              {canAgenda && !recurring && (
+                <label className="flex items-center gap-2 rounded-lg border border-border p-2.5 text-sm">
+                  <Checkbox checked={values.inAgenda} onChange={(e) => set("inAgenda", e.target.checked)} disabled={!values.dueDate} />
+                  <CalendarDays className="size-4 text-muted-foreground" aria-hidden />
+                  <span>Colocar também na minha agenda</span>
+                  {!values.dueDate && <span className="text-xs text-muted-foreground">(escolha o prazo)</span>}
+                </label>
+              )}
+              {recurring && <p className="text-xs text-muted-foreground">Tarefa que se repete: você marca como feita dia a dia, na visão Dia.</p>}
 
               <LabelsField workspaceId={values.workspaceId} labels={wsLabels} value={values.labelIds} onChange={(v) => set("labelIds", v)} />
 
@@ -280,14 +333,16 @@ export function TaskDialog({
                 </Button>
                 {detail && (
                   <>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => runAndReload(() => actions.setTaskDoneAction(detail.id, !detail.status.isDone))}
-                    >
-                      {detail.status.isDone ? <RotateCcw /> : <CheckCircle2 />}
-                      {detail.status.isDone ? "Reabrir" : "Concluir"}
-                    </Button>
+                    {!isRecurringTask(detail) && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => runAndReload(() => actions.setTaskDoneAction(detail.id, !detail.status.isDone))}
+                      >
+                        {detail.status.isDone ? <RotateCcw /> : <CheckCircle2 />}
+                        {detail.status.isDone ? "Reabrir" : "Concluir"}
+                      </Button>
+                    )}
                     <div className="ml-auto flex gap-1">
                       <IconAction label="Duplicar" onClick={() => runAndReload(() => actions.duplicateTaskAction(detail.id), true)}><Copy /></IconAction>
                       {!detail.isTemplate && (
@@ -353,12 +408,22 @@ export function TaskDialog({
                     {detail.startedAt && <li>Iniciada em {new Date(detail.startedAt).toLocaleString("pt-BR", { timeZone: meta.tz })}</li>}
                     {detail.completedAt && <li>Concluída em {new Date(detail.completedAt).toLocaleString("pt-BR", { timeZone: meta.tz })}</li>}
                     {detail.rrule && <li>Repetição: {describeRRule(detail.rrule)}</li>}
+                    {isRecurringTask(detail) && (
+                      <li>
+                        Repetição: {REPEAT_LABEL[detail.repeat]}
+                        {detail.repeatUntil ? `, até ${ymd(detail.repeatUntil).split("-").reverse().join("/")}` : ""}
+                      </li>
+                    )}
                     {detail.history.map((h) => (
                       <li key={h.id}>
                         <span className="tabular">{new Date(h.createdAt).toLocaleString("pt-BR", { timeZone: meta.tz, dateStyle: "short", timeStyle: "short" })}</span>
                         {" · "}
                         {HISTORY_LABEL[h.field] ?? h.field}
-                        {h.fromValue || h.toValue ? `: ${h.fromValue ?? "—"} → ${h.toValue ?? "—"}` : ""}
+                        {h.field === "completion"
+                          ? `: ${h.toValue}`
+                          : h.fromValue || h.toValue
+                            ? `: ${historyText(h.field, h.fromValue) ?? "—"} → ${historyText(h.field, h.toValue) ?? "—"}`
+                            : ""}
                       </li>
                     ))}
                   </ul>

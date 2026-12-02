@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/server/auth/current";
 import { run } from "@/server/errors";
 import * as tasks from "@/server/tasks";
+import { setTaskDoneOnDay } from "@/server/tasks-day";
 import { listAttachments } from "@/server/attachments";
 import { notesLinkedTo } from "@/server/notes";
 
@@ -33,6 +34,14 @@ export async function moveTaskAction(taskId: string, statusId: string, index: nu
 export async function setTaskDoneAction(taskId: string, done: boolean) {
   const u = await requireUser();
   const r = await run(() => tasks.setTaskDone(u.id, taskId, done, u.timezone), done ? "Tarefa concluída." : "Tarefa reaberta.");
+  if (r.ok) refresh();
+  return r;
+}
+
+/** Lista "Dia": marca/desmarca a tarefa no dia (repetida: só aquele dia). */
+export async function setTaskDoneOnDayAction(taskId: string, day: string, done: boolean) {
+  const u = await requireUser();
+  const r = await run(() => setTaskDoneOnDay(u.id, taskId, day, done, u.timezone), done ? "Tarefa feita." : "Tarefa desmarcada.");
   if (r.ok) refresh();
   return r;
 }

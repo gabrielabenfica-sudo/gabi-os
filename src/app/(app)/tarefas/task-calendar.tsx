@@ -28,7 +28,7 @@ export function TaskCalendar({
         .filter((t) => t.dueDate)
         .map((t) => {
           const ymd = new Date(t.dueDate!).toISOString().slice(0, 10);
-          const overdue = !t.status.isDone && ymd < meta.today;
+          const overdue = !t.status.isDone && t.repeat === "NONE" && ymd < meta.today;
           return {
             id: t.id,
             title: t.title,

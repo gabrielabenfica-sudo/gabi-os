@@ -20,7 +20,7 @@ export function TaskCardView({
   dragging?: boolean;
   onOpen?: () => void;
 }) {
-  const due = dueInfo(task.dueDate, today, task.status.isDone);
+  const due = dueInfo(task.dueDate, today, task.status.isDone, task.repeat);
   const checklistDone = task.checklist.filter((c) => c.done).length;
   return (
     <div
@@ -66,7 +66,7 @@ export function TaskCardView({
             {due.tone === "overdue" ? `Atrasada · ${due.label}` : due.label}
           </span>
         )}
-        {task.rrule && <Repeat className="size-3.5" aria-label="Recorrente" />}
+        {(task.rrule || task.repeat !== "NONE") && <Repeat className="size-3.5" aria-label="Recorrente" />}
         {task.checklist.length > 0 && (
           <span className={cn("inline-flex items-center gap-1", checklistDone === task.checklist.length && "text-success")}>
             <CheckSquare className="size-3.5" /> {checklistDone}/{task.checklist.length}

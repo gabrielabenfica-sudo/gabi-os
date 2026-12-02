@@ -20,7 +20,7 @@ export async function exportUserData(userId: string) {
   ] = await Promise.all([
     db.project.findMany({ where: inWs }),
     db.taskStatus.findMany({ where: inWs }),
-    db.task.findMany({ where: inWs, include: { checklist: true, comments: true, labels: true, timeEntries: true, history: true } }),
+    db.task.findMany({ where: inWs, include: { checklist: true, comments: true, labels: true, timeEntries: true, history: true, completions: true } }),
     db.label.findMany({ where: inWs }),
     db.calendarEvent.findMany({ where: inWs }),
     db.noteFolder.findMany({ where: inWs }),

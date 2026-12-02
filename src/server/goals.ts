@@ -101,7 +101,13 @@ export async function computeAutoMetric(
   switch (metric.value) {
     case "tasks.done": {
       await requireWorkspaceAccess(userId, workspace.id, { module: "tasks" });
-      return db.task.count({ where: { workspaceId: workspace.id, deletedAt: null, isTemplate: false, completedAt: range } });
+      const base = { workspaceId: workspace.id, deletedAt: null, isTemplate: false };
+      // Cada dia marcado de uma tarefa que se repete conta como uma tarefa feita
+      const [once, perDay] = await Promise.all([
+        db.task.count({ where: { ...base, completedAt: range } }),
+        db.taskCompletion.count({ where: { task: base, date: { gte: ymdToDate(from), lte: ymdToDate(to) } } }),
+      ]);
+      return once + perDay;
     }
     case "habits.rate": {
       const habits = await listHabits(userId, { workspaceId: workspace.id, from, to }, tz);

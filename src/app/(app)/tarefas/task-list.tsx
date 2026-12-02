@@ -109,7 +109,7 @@ function Row({ task, today, showWorkspace, groupBy, onOpen }: { task: TaskCard; 
   const [done, setDone] = React.useState(task.status.isDone);
   const [pending, startTransition] = React.useTransition();
   React.useEffect(() => setDone(task.status.isDone), [task.status.isDone]);
-  const due = dueInfo(task.dueDate, today, done);
+  const due = dueInfo(task.dueDate, today, done, task.repeat);
 
   return (
     <tr className="border-b border-border last:border-0 hover:bg-accent/40">
