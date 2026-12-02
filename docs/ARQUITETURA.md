@@ -12,15 +12,14 @@ src/
   app/
     (auth)/          login, cadastro e ações de autenticação
     (app)/           área autenticada (layout com menu, dashboard, configurações…)
-    api/             exportação, relatórios CSV, anexos, callbacks OAuth, cron, health check
+    api/             exportação, anexos, callbacks OAuth, cron, health check
   components/
     ui/              design system (botão, campos, card, diálogo, menus…)
     shell/           menu lateral, filtro de ambiente, paleta de comandos
-  lib/               regras puras e testáveis (dinheiro, datas, recorrência, metas, MAAS,
-                     métricas de conteúdo, leitura de OFX/CSV, conversões Google/Meta)
+  lib/               regras puras e testáveis (datas, recorrência, rotina, tarefas do dia,
+                     metas, roteiros, conversões Google)
   server/            regras de negócio, autenticação, autorização, auditoria
-    finance/         contas, lançamentos, cartões, remuneração, vendas, resumos, importação
-    integrations/    Google Calendar e Instagram (Meta)
+    integrations/    Google Calendar
 prisma/              schema e migrações versionadas
 e2e/                 testes Playwright
 tests/               setup do banco de teste e fábricas
@@ -30,17 +29,16 @@ tests/               setup do banco de teste e fábricas
 
 - Cada registro de negócio pertence a um `Workspace` (TURBO, PESSOAL ou MENTORIA).
 - `WorkspaceMember` define o papel (OWNER, ADMIN, EDITOR, VIEWER) e, para EDITOR/VIEWER, a lista
-  explícita de módulos permitidos. Financeiro e mentorados **nunca** ficam acessíveis por padrão a
-  colaboradores.
+  explícita de módulos permitidos (tarefas, agenda, anotações, metas, hábitos e roteiros — a chave
+  do módulo de roteiros é `content`).
 - `requireWorkspaceAccess(userId, workspaceId, { module, write })` é chamado no servidor antes de
   qualquer leitura ou escrita.
 - O filtro de ambiente no topo é um cookie validado no servidor contra os ambientes da usuária.
 - Equipe (`/configuracoes/equipe`): a dona ou uma administradora convida por link de uso único
   (7 dias; só o SHA-256 do token fica no banco), escolhendo papel e módulos. Colaboradoras
-  convidadas não ganham ambientes próprios. Dados de outro módulo embutidos numa tela são
-  filtrados no servidor: a ficha do mentorado só traz vendas com permissão de financeiro e
-  tarefas com permissão de tarefas; o lead só traz valores de venda com financeiro.
-- MAAS e revisões são pessoais (pertencem à usuária, não a um ambiente) e nunca são compartilhados.
+  convidadas não ganham ambientes próprios.
+- Rotina (atividades, recorrências, categorias, plano do dia) e revisões são pessoais (pertencem à
+  usuária, não a um ambiente; o ambiente da atividade é só uma etiqueta) e nunca são compartilhadas.
 
 ## Autenticação e sessões
 
@@ -55,35 +53,27 @@ tests/               setup do banco de teste e fábricas
 - Server Actions do Next.js verificam a origem (proteção CSRF); cabeçalhos de segurança aplicados
   globalmente (`X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`).
 
-## Dados financeiros (regras já embutidas no modelo)
+## Rotina, tarefas e roteiros
 
-- Dinheiro em **centavos inteiros**; nenhuma conta usa ponto flutuante.
-- `FinancialTransaction` = receita ou despesa, com **competência** (`competenceDate`) separada do
-  **caixa** (`paidAt`) e situação PLANNED/REALIZED/CANCELLED. Previsto ≠ realizado.
-- `Transfer` não é receita nem despesa: cobre transferências internas, **pagamento de fatura** e
-  **retirada da Mentoria para a pessoa física** (`DISTRIBUTION`). Isso impede a contagem dupla.
-- Compras no cartão vivem em `CardPurchase` → `Installment` → `CardInvoice`. A despesa é a parcela
-  na fatura; o pagamento da fatura é uma transferência.
-- Remuneração TURBO (`CompensationRecord`) registra o previsto. Quando recebida, gera **uma**
-  receita no ambiente pessoal, vinculada por chave única.
-- Venda da Mentoria (`Sale`) gera recebíveis (`Receivable`). Faturamento conta pela data da venda;
-  caixa conta quando cada parcela é recebida. Cada recebível gera no máximo uma receita.
-- Importações (OFX/CSV) usam `externalId` único por conta (FITID do OFX ou hash estável da linha
-  do CSV) para evitar duplicidade. O arquivo é relido no servidor na confirmação (o cliente só
-  escolhe linhas). Um PREVISTO compatível (mesmo tipo e valor, até 5 dias de diferença) é
-  **conciliado** — vira pago — em vez de gerar outro lançamento. Importações podem ser desfeitas.
+- Rotina: `RoutineItem` (atividade de um dia, com status PENDING/IN_PROGRESS/DONE/SKIPPED),
+  `RoutineRecurrence` (todo dia, dias úteis, dias da semana, semanal, mensal ou a cada N dias,
+  com início e fim), `RoutineCategory` e `DayPlan` (prioridades, expediente e revisão do dia).
+  As ocorrências são geradas ao abrir um período, com chave única recorrência + dia de origem:
+  nunca duplicam nem voltam depois de removidas daquele dia. Status só muda por ação da usuária.
+- Tarefas: a repetição (todo dia, dias úteis, toda semana, todo mês, com fim opcional) começa no
+  prazo; a tarefa repetida é marcada como feita por dia em `TaskCompletion` e não fica “atrasada”.
+- Roteiros (`Script`): título, gancho, texto, formato, status (ideia, pronto, gravado, postado) e
+  dia da postagem, que alimenta a aba Postagens da agenda, o Dashboard e as revisões.
 
-## Metas, MAAS e relatórios
+## Metas e revisões
 
 - Meta quantitativa (UP: atingir; DOWN com valor inicial: reduzir; DOWN sem valor inicial:
   limite) ou qualitativa (etapas). O progresso e a situação (no ritmo, abaixo do ritmo, limite…)
   são calculados em `src/lib/goals.ts`; o status salvo só muda por ação da usuária.
-- Metas automáticas leem os módulos (faturamento/lucro da Mentoria, resultado/despesas/reservas
-  pessoais, remuneração TURBO, leads, conversão, conteúdos publicados, tarefas, hábitos) no
-  período da meta. Uma leitura por dia é guardada em `GoalProgress` para o histórico.
-- Objetivos são metas com `isObjective`, organizados pelas áreas do MAAS.
-- Relatório consolidado e revisões reaproveitam os mesmos cálculos dos módulos (nada é recalculado
-  de outro jeito), com exportação CSV.
+- Metas automáticas leem os módulos (tarefas concluídas, realização dos hábitos) no período da
+  meta. Uma leitura por dia é guardada em `GoalProgress` para o histórico.
+- Objetivos são metas com `isObjective`, agrupados por área da vida.
+- As revisões mostram os números do período calculados pelos próprios módulos.
 
 ## Integrações
 
@@ -93,23 +83,15 @@ tests/               setup do banco de teste e fábricas
   com exclusão do que sumiu no Google. Escrita imediata das alterações locais nos ambientes
   ligados; falha marca `PENDING_PUSH`/`PENDING_DELETE` e é reenviada na próxima sincronização.
   Séries criadas no app não voltam duplicadas. O status do compromisso é só do app.
-- **Instagram/Meta** (`src/server/integrations/meta.ts`): Login do Facebook, token de longa
-  duração, perfis ligados por `externalUserId`. Sincroniza números do perfil (registro diário de
-  origem `API`) e métricas das publicações recentes; publicações novas viram conteúdo publicado.
-  Métricas que a API não devolver ficam vazias.
-- Sincronização: ao abrir a agenda (se passaram 10 min) e pelo cron diário. Tudo fica em
+- Sincronização: ao abrir a agenda (se passaram 10 min) e pelo agendador. Tudo fica em
   `IntegrationSyncLog` e o último erro aparece em Configurações → Integrações.
-- **Open Finance**: não implementado. O acesso a dados bancários pelo Open Finance Brasil exige
-  ser instituição autorizada ou contratar um agregador (Pluggy, Belvo…). A importação OFX/CSV
-  cobre o caso de uso sem intermediários.
 - Os testes de integração simulam as respostas das APIs (fetch substituído) no formato
   documentado; a validação contra contas reais depende das credenciais de produção.
 
 ## Auditoria e privacidade
 
 - `AuditLog` registra cadastro, login/logout, troca de senha, alterações de perfil e de ambientes,
-  exportações, alterações financeiras (com antes/depois), importações, convites e mudanças de
-  permissão.
+  exportações, alterações de roteiros e metas (com antes/depois), convites e mudanças de permissão.
 - Campos com `password`, `token` ou `secret` no nome nunca entram no log.
 - Tokens OAuth ficam criptografados com AES-256-GCM (`src/server/crypto.ts`, chave em `ENCRYPTION_KEY`).
 - A exportação JSON inclui todos os dados da usuária e exclui segredos.

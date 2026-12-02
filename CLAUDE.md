@@ -2,7 +2,9 @@
 
 App web de gestão pessoal e profissional da Gabriela, em português (pt-BR), moeda BRL e fuso
 America/Sao_Paulo. Tem três ambientes (workspaces): **Trabalho TURBO**, **Pessoal Gabriela** e
-**Trabalho Mentoria**. Antes de mudar algo grande, leia `README.md` e `docs/ARQUITETURA.md`.
+**Trabalho Mentoria**. Segue o desenho do app do Gabi OS feito no Base44 (menu: Dashboard, Rotina,
+Agenda, Tarefas, Roteiros, Anotações, Metas, Objetivos, Revisões), com os recursos a mais que este
+repositório já tinha nessas telas. Antes de mudar algo grande, leia `README.md` e `docs/ARQUITETURA.md`.
 
 ## Regras do projeto (combinadas com a usuária)
 
@@ -10,7 +12,7 @@ America/Sao_Paulo. Tem três ambientes (workspaces): **Trabalho TURBO**, **Pesso
 - Não afirmar que uma integração funciona sem testá-la de verdade.
 - Toda interface, mensagem de erro e comentário em português do Brasil.
 - Só considerar uma tarefa concluída depois de implementada **e** testada (CI verde).
-- A usuária lança o financeiro manualmente; Open Finance não é necessário.
+- Finanças, CRM, Mentorados, Conteúdo, MAAS, Relatórios e Notificações foram removidos a pedido da usuária.
 
 ## Stack
 
@@ -22,11 +24,12 @@ Playwright · dnd-kit · FullCalendar · TipTap · rrule · Recharts · sonner �
 
 - `src/server/*` — regras de negócio. Funções recebem `userId` explícito e chamam
   `requireWorkspaceAccess(userId, workspaceId, { module, write })` antes de ler/gravar.
-  Módulos: tasks, calendar, notes, goals, habits, finance, crm, mentees, content.
-  - `finance/` (contas, lançamentos, cartões, remuneração TURBO, vendas, resumos, importação OFX/CSV)
-  - `crm.ts`, `mentees.ts`, `content.ts`, `goals.ts`, `maas.ts`, `reviews.ts`, `reports.ts`, `team.ts`
-  - `integrations/` (Google Calendar e Instagram/Meta — testados só com respostas simuladas)
-- `src/lib/*` — funções puras e testáveis (datas, dinheiro, recorrência, metas, MAAS, parsers).
+  Módulos de permissão: tasks, calendar, notes, goals, habits, content (= Roteiros).
+  - `tasks.ts` + `tasks-day.ts` (visão Dia, repetição e conclusão por dia), `calendar.ts`, `notes.ts`,
+    `habits.ts`, `routine.ts` (atividades, recorrências, categorias, plano do dia), `scripts.ts`
+    (roteiros), `goals.ts`, `reviews.ts` + `review-digest.ts`, `dashboard.ts`, `team.ts`
+  - `integrations/` (Google Calendar — testado só com respostas simuladas)
+- `src/lib/*` — funções puras e testáveis (datas, recorrência, rotina, tarefas do dia, metas, roteiros).
 - `src/app/(app)/<módulo>/` — páginas (`page.tsx` servidor) + `*-client.tsx` + `actions.ts`.
   Ações usam `run()` de `src/server/errors.ts` e retornam `{ ok, data, message } | { ok: false, error }`
   (o campo é **`data`**, não `value`).
@@ -34,17 +37,13 @@ Playwright · dnd-kit · FullCalendar · TipTap · rrule · Recharts · sonner �
   `@/components/ui/empty-state` (o de `misc.tsx` é client e quebra ao receber ícone do servidor).
 - `prisma/schema.prisma` e `prisma/migrations/` · `e2e/*.spec.ts` · `tests/` (fábricas e setup do banco).
 
-## Regras financeiras (não quebrar)
+## Regras (não quebrar)
 
-- Dinheiro sempre em **centavos inteiros**. Datas sem hora em `@db.Date` (meia-noite UTC);
-  use os helpers de `src/lib/dates.ts` (`ymdToDate`, `dateToYmd`, `zonedToUtc`, `todayYmd`…).
-- Competência (`competenceDate`) ≠ caixa (`paidAt`); previsto (PLANNED) ≠ realizado (REALIZED).
-- Pagamento de fatura é `Transfer` (CARD_PAYMENT), nunca despesa; a despesa do cartão é a parcela
-  no mês da fatura.
-- Remuneração TURBO recebida gera **uma** receita pessoal (`compensationRecordId` único).
-- Recebível de venda pago gera **uma** receita (`receivableId` único) que não entra de novo no faturamento.
-- Retirada da Mentoria (`Transfer` DISTRIBUTION) é receita pessoal e não reduz o lucro da Mentoria.
-- Status (de compromisso, meta etc.) só muda por ação da usuária, nunca sozinho.
+- Datas sem hora em `@db.Date` (meia-noite UTC); use os helpers de `src/lib/dates.ts`
+  (`ymdToDate`, `dateToYmd`, `zonedToUtc`, `todayYmd`, `formatYmdBR`…).
+- Status (de atividade da rotina, compromisso, meta, roteiro etc.) só muda por ação da usuária, nunca sozinho.
+- Recorrências da rotina geram uma ocorrência por dia, sem duplicar e sem recriar a que foi removida
+  daquele dia. Tarefa que se repete é marcada como feita dia a dia (`TaskCompletion`), sem mudar o status.
 
 ## Comandos
 
@@ -78,7 +77,7 @@ quando não há como rodar o npm localmente.
 - Variáveis no Render: `DATABASE_URL` (pooler), `DIRECT_URL`, `ENCRYPTION_KEY`, `APP_URL`,
   `CRON_SECRET`, `ALLOW_REGISTRATION=false`, `NODE_VERSION=22`. Nunca commitar segredos.
 - Plano free dorme após 15 min sem uso (primeira abertura ~50 s).
-- Agendador: `.github/workflows/cron.yml` chama `GET /api/cron/notifications` com
+- Agendador (sincroniza o Google Calendar): `.github/workflows/cron.yml` chama `GET /api/cron/notifications` com
   `Authorization: Bearer $CRON_SECRET` a cada 15 min (06:00–23:45 de Brasília). Exige o segredo
   `CRON_SECRET` no GitHub (mesmo valor do Render); a URL vem da variável `APP_URL` do repositório
   (padrão: a do Render). O GitHub desativa agendamentos após 60 dias sem commits no repositório.
