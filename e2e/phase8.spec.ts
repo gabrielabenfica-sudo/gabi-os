@@ -79,49 +79,58 @@ test("rotina do dia: blocos com horário, conflito, feito, rotina padrão e PDF"
   await expect(page.getByRole("button", { name: "Salvar em PDF" })).toBeVisible();
 });
 
-test("roteiros: seleciona vários na lista e exporta em um PDF só", async ({ page }) => {
+test("roteiros: cria, marca o dia da postagem e exporta vários em um PDF só", async ({ page }) => {
   const id = uid();
   const titles = [`Roteiro alfa ${id}`, `Roteiro beta ${id}`, `Roteiro gama ${id}`];
-  await page.goto("/conteudo");
+  const today = ymdSP(0);
+  await page.goto("/roteiros");
   for (const [i, title] of titles.entries()) {
-    await page.getByRole("button", { name: "Novo conteúdo", exact: true }).first().click();
+    await page.getByRole("button", { name: "Novo roteiro", exact: true }).click();
     const d = page.getByRole("dialog");
-    await d.getByLabel("Título", { exact: true }).fill(title);
+    await d.getByLabel("Título do vídeo").fill(title);
+    await d.getByLabel("Ambiente").selectOption({ label: "Trabalho Mentoria" });
+    if (i === 0) await d.getByLabel("Dia da postagem").fill(today);
     await d.getByLabel("Gancho").fill(`Gancho ${i}`);
     await d.getByLabel("Roteiro", { exact: true }).fill(`Fala ${i}\nSegunda linha ${i}`);
-    await d.getByRole("button", { name: "Criar conteúdo" }).click();
+    await d.getByRole("button", { name: "Salvar" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator(`[data-script="${title}"]`)).toBeVisible();
   }
+  await expect(page.locator(`[data-script="${titles[0]}"]`)).toContainText("Postagem em");
+  await expect(page.locator(`[data-script="${titles[1]}"]`)).toContainText("Sem dia marcado");
 
-  // Atalho do cabeçalho leva à lista com seleção
-  await page.getByRole("link", { name: "Exportar roteiros" }).click();
-  await expect(page).toHaveURL(/aba=lista/);
-  await page.getByLabel("Buscar conteúdo").fill(id);
-  await expect(page.locator("tbody tr")).toHaveCount(3);
+  // Editar: muda o status
+  await page.locator(`[data-script="${titles[1]}"]`).click();
+  const e = page.getByRole("dialog");
+  await e.getByLabel("Status").selectOption({ label: "Gravado" });
+  await e.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.locator(`[data-script="${titles[1]}"]`)).toContainText("Gravado");
 
+  // Agenda de postagens: o roteiro com dia aparece no dia; os sem dia ficam listados à parte
+  await page.goto("/agenda?aba=postagens");
+  await expect(page.locator(`[data-day="${today}"]`)).toContainText(titles[0]!);
+  await expect(page.getByRole("heading", { name: "Roteiros sem dia" })).toBeVisible();
+
+  // Seleção e PDF na ordem escolhida
+  await page.goto("/roteiros");
+  await page.getByRole("button", { name: "Exportar PDF" }).click();
   await page.getByRole("checkbox", { name: `Selecionar ${titles[2]}` }).check();
   await page.getByRole("checkbox", { name: `Selecionar ${titles[0]}` }).check();
-  await expect(page.getByTestId("selected-count")).toHaveText("2 selecionados");
-  // Marcar não abre o conteúdo
+  // Marcar não abre o roteiro
   await expect(page.getByRole("dialog")).toHaveCount(0);
-
-  const href = await page.getByTestId("export-scripts").getAttribute("href");
+  await page.getByRole("button", { name: "Exportar PDF (2)" }).click();
+  const dlg = page.getByRole("dialog");
+  await expect(dlg.getByTestId("ordem-item")).toHaveText([titles[2]!, titles[0]!]);
+  await dlg.getByRole("button", { name: `Subir ${titles[0]}` }).click();
+  await expect(dlg.getByTestId("ordem-item")).toHaveText([titles[0]!, titles[2]!]);
+  const href = await dlg.getByTestId("export-scripts").getAttribute("href");
   expect(href).toMatch(/^\/imprimir\/roteiros\?ids=/);
   await page.goto(`${href}&auto=0`);
   const sheet = page.getByTestId("print-scripts");
   await expect(sheet.locator("article")).toHaveCount(2);
+  await expect(sheet.locator("article").first()).toContainText(titles[0]!);
   await expect(sheet).toContainText("Gancho 0");
   await expect(sheet).toContainText("Segunda linha 2");
   await expect(sheet).not.toContainText(titles[1]!);
   await expect(page.getByLabel("Cada roteiro em uma página")).toBeChecked();
-
-  // Selecionar todos (filtrados) → 3
-  await page.goto("/conteudo?aba=lista");
-  await page.getByLabel("Buscar conteúdo").fill(id);
-  await expect(page.locator("tbody tr")).toHaveCount(3);
-  await page.getByRole("checkbox", { name: "Selecionar todos" }).click();
-  await expect(page.getByTestId("selected-count")).toHaveText("3 selecionados");
-  const all = await page.getByTestId("export-scripts").getAttribute("href");
-  await page.goto(`${all}&auto=0`);
-  await expect(page.getByTestId("print-scripts").locator("article")).toHaveCount(3);
 });

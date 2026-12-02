@@ -149,8 +149,8 @@ function ReflectionForm({ review }: { review: Review }) {
               ))}
             </div>
           </div>
-          <Field label="O que deu certo" htmlFor="rv-wins"><Textarea id="rv-wins" value={v.wins} onChange={(e) => setV((p) => ({ ...p, wins: e.target.value }))} rows={3} /></Field>
-          <Field label="O que ajustar" htmlFor="rv-imp"><Textarea id="rv-imp" value={v.improvements} onChange={(e) => setV((p) => ({ ...p, improvements: e.target.value }))} rows={3} /></Field>
+          <Field label="Vitórias" htmlFor="rv-wins"><Textarea id="rv-wins" value={v.wins} onChange={(e) => setV((p) => ({ ...p, wins: e.target.value }))} rows={3} /></Field>
+          <Field label="Desafios" htmlFor="rv-imp"><Textarea id="rv-imp" value={v.improvements} onChange={(e) => setV((p) => ({ ...p, improvements: e.target.value }))} rows={3} /></Field>
           <Field label="Aprendizados" htmlFor="rv-lessons"><Textarea id="rv-lessons" value={v.lessons} onChange={(e) => setV((p) => ({ ...p, lessons: e.target.value }))} rows={2} /></Field>
           <Field label={weekly ? "Prioridades da próxima semana" : "Prioridades do próximo mês"} htmlFor="rv-pri"><Textarea id="rv-pri" value={v.priorities} onChange={(e) => setV((p) => ({ ...p, priorities: e.target.value }))} rows={3} /></Field>
           <div className="flex justify-end"><Button type="submit" disabled={saving}>Salvar revisão</Button></div>

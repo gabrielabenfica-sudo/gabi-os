@@ -13,10 +13,10 @@ test("convite: colaboradora entra só com os módulos liberados", async ({ page,
   await expect(page.getByLabel("Ambiente da equipe")).toHaveValue(/.+/);
   const email = `assistente${Date.now().toString(36)}@exemplo.com`;
   await page.getByLabel("E-mail", { exact: true }).fill(email);
-  // Só CRM: desmarca tarefas e agenda, marca CRM
+  // Só Roteiros: desmarca tarefas e agenda, marca Roteiros
   await page.locator("#new-tasks").uncheck();
   await page.locator("#new-calendar").uncheck();
-  await page.locator("#new-crm").check();
+  await page.locator("#new-content").check();
   await page.getByRole("button", { name: "Gerar convite" }).click();
   const link = await page.getByLabel("Link do convite").inputValue();
   expect(link).toContain("/convite/");
@@ -32,13 +32,11 @@ test("convite: colaboradora entra só com os módulos liberados", async ({ page,
   await guest.getByRole("button", { name: "Criar conta e entrar" }).click();
   await expect(guest).toHaveURL("/");
 
-  // CRM visível; financeiro e mentorados não
-  await guest.goto("/mentoria/crm");
-  await expect(guest.getByRole("heading", { name: "CRM" })).toBeVisible();
-  await guest.goto("/financas/mentoria");
-  await expect(guest.getByText("Sem acesso ao financeiro")).toBeVisible();
-  await guest.goto("/mentoria/mentorados");
-  await expect(guest.getByText("Sem acesso aos mentorados")).toBeVisible();
+  // Roteiros visíveis; metas não
+  await guest.goto("/roteiros");
+  await expect(guest.getByRole("heading", { name: "Roteiros" })).toBeVisible();
+  await guest.goto("/metas");
+  await expect(guest.getByText("Sem acesso às metas")).toBeVisible();
   // O link não pode ser reutilizado
   await guest.goto(new URL(link).pathname);
   await expect(guest.getByRole("heading", { name: "Convite inválido" })).toBeVisible();
@@ -51,7 +49,7 @@ test("convite: colaboradora entra só com os módulos liberados", async ({ page,
 
 test("páginas principais abrem sem erro e o menu lista os módulos", async ({ page }) => {
   await login(page);
-  const pages = ["/", "/agenda", "/tarefas", "/anotacoes", "/habitos", "/financas/pessoal", "/financas/mentoria", "/turbo/remuneracao", "/resultados", "/mentoria/crm", "/mentoria/mentorados", "/conteudo", "/metas", "/maas", "/objetivos", "/revisoes", "/relatorios", "/notificacoes", "/configuracoes", "/configuracoes/integracoes", "/configuracoes/equipe"];
+  const pages = ["/", "/rotina", "/agenda", "/agenda?aba=postagens", "/tarefas", "/roteiros", "/anotacoes", "/metas", "/objetivos", "/revisoes", "/configuracoes", "/configuracoes/integracoes", "/configuracoes/equipe"];
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(`${page.url()}: ${e.message}`));
   for (const p of pages) {
@@ -61,5 +59,11 @@ test("páginas principais abrem sem erro e o menu lista os módulos", async ({ p
   }
   expect(errors).toEqual([]);
   const nav = page.getByRole("navigation").first();
-  for (const label of ["CRM", "Mentorados", "Conteúdo", "Metas", "MAAS", "Relatórios"]) await expect(nav.getByRole("link", { name: label })).toBeVisible();
+  for (const label of ["Dashboard", "Rotina", "Agenda", "Tarefas", "Roteiros", "Anotações", "Metas", "Objetivos", "Revisões"]) await expect(nav.getByRole("link", { name: label, exact: true })).toBeVisible();
+  for (const label of ["CRM", "Mentorados", "Conteúdo", "MAAS", "Relatórios", "Finanças pessoais"]) await expect(nav.getByRole("link", { name: label, exact: true })).toHaveCount(0);
+  // Módulos removidos não existem mais
+  for (const p of ["/financas/pessoal", "/mentoria/crm", "/conteudo", "/maas", "/relatorios", "/notificacoes"]) {
+    const res = await page.goto(p);
+    expect(res?.status(), p).toBe(404);
+  }
 });

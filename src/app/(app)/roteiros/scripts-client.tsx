@@ -196,7 +196,7 @@ function ExportDialog({ scripts, onClose }: { scripts: ScriptView[]; onClose: ()
         <DialogFooter className="gap-2">
           <Button variant="outline" onClick={onClose}>Cancelar</Button>
           <Button asChild>
-            <a href={`/imprimir/roteiros?ids=${order.join(",")}`} target="_blank" rel="noopener" onClick={onClose}>
+            <a href={`/imprimir/roteiros?ids=${order.join(",")}`} target="_blank" rel="noopener" onClick={onClose} data-testid="export-scripts">
               <FileDown /> Gerar PDF
             </a>
           </Button>

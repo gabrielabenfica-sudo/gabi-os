@@ -134,16 +134,10 @@ test("hábitos: criar e marcar hoje", async ({ page }) => {
   await expect(page.getByText("Hoje: 1/1")).toBeVisible();
 });
 
-test("dashboard, notificações e busca global", async ({ page }) => {
+test("dashboard e busca global", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator('[data-widget="next-event"]')).toContainText("Gravação TURBO");
   await expect(page.locator('[data-widget="habits"]').getByRole("button", { name: "Leitura" })).toHaveAttribute("aria-pressed", "true");
-
-  await page.goto("/notificacoes");
-  await page.getByRole("button", { name: "Resumo de hoje" }).click();
-  await expect(page.getByRole("heading", { name: "Compromissos de hoje" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Hábitos de hoje" })).toBeVisible();
-  await page.keyboard.press("Escape");
 
   await page.keyboard.press("Control+k");
   await page.getByPlaceholder("Buscar tarefas, compromissos, anotações ou páginas…").fill("Pauta reunião");

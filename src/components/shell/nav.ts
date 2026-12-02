@@ -6,6 +6,7 @@ import {
   ListChecks,
   NotebookPen,
   NotebookTabs,
+  Settings,
   Sun,
   Target,
   type LucideIcon,
@@ -50,7 +51,15 @@ export const NAV_SECTIONS: NavSection[] = [
   },
 ];
 
-export const ALL_NAV_ITEMS = NAV_SECTIONS.flatMap((s) => s.items);
+/** Telas do sistema: fora do menu lateral (ficam no menu da conta), mas na busca e nos atalhos. */
+export const SYSTEM_SECTION: NavSection = {
+  title: "Sistema",
+  items: [
+    { href: "/configuracoes", label: "Configurações", icon: Settings, keywords: ["perfil", "senha", "ambientes", "exportar", "tema", "equipe", "integrações", "google"], shortcut: "G C" },
+  ],
+};
+
+export const ALL_NAV_ITEMS = [...NAV_SECTIONS, SYSTEM_SECTION].flatMap((s) => s.items);
 
 export function isActive(pathname: string, href: string): boolean {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);

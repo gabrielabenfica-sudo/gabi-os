@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { CalendarDays, Clapperboard, FileText, FolderKanban, ListChecks, Repeat, Search, Target } from "lucide-react";
-import { NAV_SECTIONS } from "./nav";
+import { NAV_SECTIONS, SYSTEM_SECTION } from "./nav";
 import { QUICK_CREATE } from "./quick-create";
 
 type Result = { type: "task" | "event" | "note" | "habit" | "project" | "script" | "goal"; id: string; title: string; subtitle?: string; href: string };
@@ -107,7 +107,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
                   </Command.Group>
                 );
               })}
-              {NAV_SECTIONS.map((section, i) => {
+              {[...NAV_SECTIONS, SYSTEM_SECTION].map((section, i) => {
                 const q = query.trim().toLowerCase();
                 const items = section.items.filter((item) => !q || [item.label, ...(item.keywords ?? [])].some((k) => k.toLowerCase().includes(q)));
                 if (!items.length) return null;
