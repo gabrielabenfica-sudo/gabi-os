@@ -42,14 +42,16 @@ model User {
 
   sessions            Session[]
   memberships         WorkspaceMember[]
-  ownedWorkspaces     Workspace[]           @relation("WorkspaceOwner")
+  ownedWorkspaces     Workspace[]          @relation("WorkspaceOwner")
   auditLogs           AuditLog[]
   calendarConnections CalendarConnection[]
   syncLogs            IntegrationSyncLog[]
   reviews             Review[]
   invitationsSent     Invitation[]
   routineItems        RoutineItem[]
-  routineTemplate     RoutineTemplateItem[]
+  routineRecurrences  RoutineRecurrence[]
+  routineCategories   RoutineCategory[]
+  dayPlans            DayPlan[]
 }
 
 model Session {
@@ -95,23 +97,23 @@ model Workspace {
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
 
-  members           WorkspaceMember[]
-  projects          Project[]
-  taskStatuses      TaskStatus[]
-  tasks             Task[]
-  labels            Label[]
-  events            CalendarEvent[]
-  externalCalendars ExternalCalendar[]
-  noteFolders       NoteFolder[]
-  notes             Note[]
-  goals             Goal[]
-  scripts           Script[]
-  habits            Habit[]
-  auditLogs         AuditLog[]
-  attachments       Attachment[]
-  invitations       Invitation[]
-  routineItems      RoutineItem[]
-  routineTemplate   RoutineTemplateItem[]
+  members            WorkspaceMember[]
+  projects           Project[]
+  taskStatuses       TaskStatus[]
+  tasks              Task[]
+  labels             Label[]
+  events             CalendarEvent[]
+  externalCalendars  ExternalCalendar[]
+  noteFolders        NoteFolder[]
+  notes              Note[]
+  goals              Goal[]
+  scripts            Script[]
+  habits             Habit[]
+  auditLogs          AuditLog[]
+  attachments        Attachment[]
+  invitations        Invitation[]
+  routineItems       RoutineItem[]
+  routineRecurrences RoutineRecurrence[]
 
   @@index([ownerId])
 }
@@ -233,12 +235,14 @@ model Task {
   createdAt          DateTime   @default(now())
   updatedAt          DateTime   @updatedAt
 
-  checklist   TaskChecklistItem[]
-  comments    TaskComment[]
-  labels      TaskLabel[]
-  timeEntries TimeEntry[]
-  history     TaskHistory[]
-  events      CalendarEvent[]
+  checklist          TaskChecklistItem[]
+  comments           TaskComment[]
+  labels             TaskLabel[]
+  timeEntries        TimeEntry[]
+  history            TaskHistory[]
+  events             CalendarEvent[]
+  routineItems       RoutineItem[]
+  routineRecurrences RoutineRecurrence[]
   // Tarefa vinculada a um mentorado (aparece na ficha dele)
 
   @@index([workspaceId, statusId, position])
@@ -718,39 +722,136 @@ model IntegrationSyncLog {
 // Rotina do dia (pessoal de cada usuária; o ambiente é só uma etiqueta)
 // ═══════════════════════════════════════════════════════════════
 
-model RoutineItem {
-  id          String     @id @default(cuid())
+enum RoutineStatus {
+  PENDING
+  IN_PROGRESS
+  DONE
+  SKIPPED
+}
+
+enum RoutineFrequency {
+  // Todos os dias
+  DAILY
+  // Segunda a sexta
+  WEEKDAYS
+  // Dias específicos da semana
+  DAYS_OF_WEEK
+  // A cada N semanas, nos dias escolhidos (ou no dia da semana do início)
+  WEEKLY
+  // A cada N meses, no dia do mês (31 vira o último dia em meses menores)
+  MONTHLY
+  // A cada N dias a partir do início
+  INTERVAL
+}
+
+model RoutineCategory {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  color     String   @default("#A66F7C")
+  // Nome de um ícone do lucide (lista fechada em src/lib/routine.ts)
+  icon      String   @default("Circle")
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items       RoutineItem[]
+  recurrences RoutineRecurrence[]
+
+  @@index([userId, position])
+}
+
+// Atividade recorrente: cada dia em que ela acontece ganha a própria ocorrência (RoutineItem).
+model RoutineRecurrence {
+  id          String           @id @default(cuid())
   userId      String
-  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   workspaceId String?
-  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
-  date        DateTime   @db.Date
-  // "HH:MM" no fuso da usuária; sem horário = "a qualquer hora do dia"
+  workspace   Workspace?       @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  categoryId  String?
+  category    RoutineCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  taskId      String?
+  task        Task?            @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  title       String
   startTime   String?
   endTime     String?
-  title       String
   notes       String?
-  done        Boolean    @default(false)
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
+  priority    Priority         @default(MEDIUM)
+  project     String?
+  active      Boolean          @default(true)
+  frequency   RoutineFrequency @default(DAILY)
+  // 0=domingo … 6=sábado
+  weekdays    Int[]            @default([])
+  dayOfMonth  Int?
+  interval    Int              @default(1)
+  startDate   DateTime         @db.Date
+  endDate     DateTime?        @db.Date
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
 
+  items RoutineItem[]
+
+  @@index([userId])
+}
+
+model RoutineItem {
+  id           String             @id @default(cuid())
+  userId       String
+  user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspaceId  String?
+  workspace    Workspace?         @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  date         DateTime           @db.Date
+  // "HH:MM" no fuso da usuária; sem horário = "a qualquer hora do dia"
+  startTime    String?
+  endTime      String?
+  title        String
+  notes        String?
+  // Só muda por ação da usuária
+  status       RoutineStatus      @default(PENDING)
+  priority     Priority           @default(MEDIUM)
+  categoryId   String?
+  category     RoutineCategory?   @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  project      String?
+  // Tarefa extraordinária do dia
+  isExtra      Boolean            @default(false)
+  // Recorrência que gerou esta ocorrência e o dia para o qual foi gerada
+  recurrenceId String?
+  recurrence   RoutineRecurrence? @relation(fields: [recurrenceId], references: [id], onDelete: SetNull)
+  originDate   DateTime?          @db.Date
+  // Ocorrência removida só neste dia (não é gerada de novo)
+  removed      Boolean            @default(false)
+  // Transferida para outro dia (some deste dia; o histórico fica)
+  movedTo      DateTime?          @db.Date
+  taskId       String?
+  task         Task?              @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  // Ordem no dia (padrão: minutos do início; sem horário = 1440)
+  position     Float              @default(1440)
+  completedAt  DateTime?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@unique([recurrenceId, originDate])
   @@index([userId, date])
 }
 
-model RoutineTemplateItem {
-  id          String     @id @default(cuid())
-  userId      String
-  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  workspaceId String?
-  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
-  // 0=domingo … 6=sábado
-  weekdays    Int[]      @default([])
-  startTime   String?
-  endTime     String?
-  title       String
-  notes       String?
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
+// Plano e revisão de um dia (um por usuária por dia).
+model DayPlan {
+  id               String    @id @default(cuid())
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date             DateTime  @db.Date
+  // Até 3 prioridades
+  priorities       String[]  @default([])
+  dayStart         String    @default("06:00")
+  dayEnd           String    @default("22:00")
+  notes            String?
+  achievement      String?
+  tomorrowPriority String?
+  reviewedAt       DateTime?
+  reviewNotes      String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
-  @@index([userId])
+  @@unique([userId, date])
 }

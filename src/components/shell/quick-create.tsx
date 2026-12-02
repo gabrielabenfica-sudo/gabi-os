@@ -11,7 +11,7 @@ export const QUICK_CREATE = [
   { href: "/tarefas?nova=1", label: "Nova tarefa", icon: ListPlus },
   { href: "/agenda?novo=1", label: "Novo compromisso", icon: CalendarPlus },
   { href: "/anotacoes?nova=1", label: "Nova anotação", icon: FilePlus2 },
-  { href: "/habitos?novo=1", label: "Novo hábito", icon: Repeat },
+  { href: "/rotina?aba=habitos&novo=1", label: "Novo hábito", icon: Repeat },
   { href: "/roteiros?novo=1", label: "Novo roteiro", icon: Clapperboard },
   { href: "/metas?nova=1", label: "Nova meta", icon: Target },
 ];

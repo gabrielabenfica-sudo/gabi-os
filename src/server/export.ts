@@ -1,6 +1,6 @@
 import { db } from "@/server/db";
 
-export const EXPORT_FORMAT_VERSION = 2;
+export const EXPORT_FORMAT_VERSION = 3;
 
 /**
  * Exporta todos os dados da usuária e dos ambientes de que ela é dona.
@@ -31,10 +31,12 @@ export async function exportUserData(userId: string) {
     db.attachment.findMany({ where: inWs, select: { id: true, workspaceId: true, entityType: true, entityId: true, name: true, url: true, mimeType: true, sizeBytes: true, createdAt: true } }),
   ]);
 
-  const [reviews, routineItems, routineTemplate] = await Promise.all([
+  const [reviews, routineItems, routineRecurrences, routineCategories, dayPlans] = await Promise.all([
     db.review.findMany({ where: { userId } }),
     db.routineItem.findMany({ where: { userId }, orderBy: { date: "asc" } }),
-    db.routineTemplateItem.findMany({ where: { userId } }),
+    db.routineRecurrence.findMany({ where: { userId } }),
+    db.routineCategory.findMany({ where: { userId }, orderBy: { position: "asc" } }),
+    db.dayPlan.findMany({ where: { userId }, orderBy: { date: "asc" } }),
   ]);
 
   return {
@@ -45,7 +47,7 @@ export async function exportUserData(userId: string) {
     workspaces,
     data: {
       projects, taskStatuses, tasks, labels, events, noteFolders, notes, goals, habits, scripts,
-      attachments, reviews, routineItems, routineTemplate,
+      attachments, reviews, routineItems, routineRecurrences, routineCategories, dayPlans,
     },
   };
 }
