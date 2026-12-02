@@ -201,48 +201,79 @@ model TaskStatus {
   @@index([workspaceId, position])
 }
 
+// Repetição dia a dia (lista "Dia" de Tarefas): a tarefa aparece em cada dia que bate
+// com a regra, a partir do prazo, e é marcada como feita dia a dia (TaskCompletion).
+enum TaskRepeat {
+  NONE
+  DAILY
+  WEEKDAYS
+  WEEKLY
+  MONTHLY
+}
+
 model Task {
-  id                 String     @id @default(cuid())
+  id                 String         @id @default(cuid())
   workspaceId        String
-  workspace          Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspace          Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   projectId          String?
-  project            Project?   @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  project            Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
   statusId           String
-  status             TaskStatus @relation(fields: [statusId], references: [id], onDelete: Restrict)
+  status             TaskStatus     @relation(fields: [statusId], references: [id], onDelete: Restrict)
   parentId           String?
-  parent             Task?      @relation("Subtasks", fields: [parentId], references: [id], onDelete: Cascade)
-  subtasks           Task[]     @relation("Subtasks")
+  parent             Task?          @relation("Subtasks", fields: [parentId], references: [id], onDelete: Cascade)
+  subtasks           Task[]         @relation("Subtasks")
   title              String
   description        String?
   assignee           String?
-  priority           Priority   @default(MEDIUM)
+  priority           Priority       @default(MEDIUM)
   // Ordem dentro da coluna (fracionário para reordenação barata)
-  position           Float      @default(0)
+  position           Float          @default(0)
   startDate          DateTime?
   dueDate            DateTime?
   startedAt          DateTime?
   completedAt        DateTime?
+  // Repetição antiga: ao concluir, cria a próxima tarefa (mantida para as tarefas existentes)
   rrule              String?
   recurrenceParentId String?
+  // Repetição dia a dia: começa no prazo e vai até repeatUntil (opcional)
+  repeat             TaskRepeat     @default(NONE)
+  repeatUntil        DateTime?      @db.Date
+  // Compromisso de dia inteiro que espelha a tarefa única na Agenda ("Colocar na agenda")
+  agendaEventId      String?        @unique
+  agendaEvent        CalendarEvent? @relation("TaskAgendaEvent", fields: [agendaEventId], references: [id], onDelete: SetNull)
   estimateMinutes    Int?
   // Links externos: [{ "title": "...", "url": "..." }]
   links              Json?
-  isTemplate         Boolean    @default(false)
+  isTemplate         Boolean        @default(false)
   archivedAt         DateTime?
   deletedAt          DateTime?
-  createdAt          DateTime   @default(now())
-  updatedAt          DateTime   @updatedAt
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
 
   checklist   TaskChecklistItem[]
   comments    TaskComment[]
   labels      TaskLabel[]
   timeEntries TimeEntry[]
   history     TaskHistory[]
-  events      CalendarEvent[]
+  events      CalendarEvent[]     @relation("TaskEvents")
+  completions TaskCompletion[]
   // Tarefa vinculada a um mentorado (aparece na ficha dele)
 
   @@index([workspaceId, statusId, position])
   @@index([workspaceId, dueDate])
+}
+
+// Conclusão de uma tarefa que se repete em um dia específico (não muda o status da tarefa)
+model TaskCompletion {
+  id        String   @id @default(cuid())
+  taskId    String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  date      DateTime @db.Date
+  userId    String?
+  createdAt DateTime @default(now())
+
+  @@unique([taskId, date])
+  @@index([date])
 }
 
 model TaskChecklistItem {
@@ -414,7 +445,8 @@ model CalendarEvent {
   status              EventStatus       @default(NOT_STARTED)
   transparency        Transparency      @default(BUSY)
   taskId              String?
-  task                Task?             @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  task                Task?             @relation("TaskEvents", fields: [taskId], references: [id], onDelete: SetNull)
+  agendaOfTask        Task?             @relation("TaskAgendaEvent")
   projectId           String?
   project             Project?          @relation(fields: [projectId], references: [id], onDelete: SetNull)
   // Sincronização

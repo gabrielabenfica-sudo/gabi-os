@@ -64,7 +64,7 @@ export function TaskTimeline({ tasks, meta, onOpen }: { tasks: TaskCard[]; meta:
             {rows.map(({ task, from, to }) => {
               const a = indexOf(from);
               const b = indexOf(to);
-              const overdue = !task.status.isDone && to < meta.today;
+              const overdue = !task.status.isDone && task.repeat === "NONE" && to < meta.today;
               return (
                 <div key={task.id} className="flex items-center border-b border-border last:border-0 hover:bg-accent/30">
                   <button type="button" onClick={() => onOpen(task.id)} className="w-[260px] shrink-0 truncate px-3 py-2 text-left text-sm hover:underline">

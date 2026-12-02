@@ -6,7 +6,7 @@ import { listHabits } from "@/server/habits";
 import { taskCardInclude, taskStats } from "@/server/tasks";
 import { listGoals } from "@/server/goals";
 import { listScripts } from "@/server/scripts";
-import { addDaysYmd, eachDayYmd, endOfMonthYmd, startOfMonthYmd, startOfWeekYmd, todayYmd, ymdInTz, ymdToDate, zonedToUtc } from "@/lib/dates";
+import { addDaysYmd, dateToYmd, eachDayYmd, endOfMonthYmd, startOfMonthYmd, startOfWeekYmd, todayYmd, ymdInTz, ymdToDate, zonedToUtc } from "@/lib/dates";
 
 import { WIDGETS } from "@/lib/dashboard-widgets";
 import type { DashboardPeriod, DashboardPrefs } from "@/lib/dashboard-widgets";
@@ -67,12 +67,13 @@ export async function getDashboard(userId: string, tz: string, workspaceFilter: 
     listOccurrences(userId, rangeStart, rangeEnd, workspaceFilter),
     listOccurrences(userId, now, new Date(now.getTime() + 60 * 86_400_000), workspaceFilter),
     db.task.findMany({
-      where: { ...open, OR: [{ priority: { in: ["HIGH", "URGENT"] } }, { dueDate: { lte: ymdToDate(range.to) } }] },
+      // Tarefa que se repete só entra pela prioridade (o prazo dela é o início da repetição)
+      where: { ...open, OR: [{ priority: { in: ["HIGH", "URGENT"] } }, { repeat: "NONE", dueDate: { lte: ymdToDate(range.to) } }] },
       include: taskCardInclude,
       orderBy: [{ priority: "desc" }, { dueDate: "asc" }],
       take: 8,
     }),
-    db.task.findMany({ where: { ...open, dueDate: { lt: ymdToDate(today) } }, include: taskCardInclude, orderBy: { dueDate: "asc" }, take: 8 }),
+    db.task.findMany({ where: { ...open, repeat: "NONE", dueDate: { lt: ymdToDate(today) } }, include: taskCardInclude, orderBy: { dueDate: "asc" }, take: 8 }),
     db.task.findMany({
       where: { workspaceId: { in: taskWs }, deletedAt: null, isTemplate: false, status: { isDone: true }, completedAt: { gte: rangeStart, lt: rangeEnd } },
       select: { completedAt: true },
@@ -89,6 +90,15 @@ export async function getDashboard(userId: string, tz: string, workspaceFilter: 
   const perDay = new Map(days.map((d) => [d, 0]));
   for (const t of completed) {
     const d = ymdInTz(t.completedAt!, tz);
+    if (perDay.has(d)) perDay.set(d, perDay.get(d)! + 1);
+  }
+  // Dias marcados das tarefas que se repetem também contam como concluídas
+  const recurringDone = await db.taskCompletion.findMany({
+    where: { task: { workspaceId: { in: taskWs }, deletedAt: null, isTemplate: false }, date: { gte: ymdToDate(range.from), lte: ymdToDate(range.to) } },
+    select: { date: true },
+  });
+  for (const c of recurringDone) {
+    const d = dateToYmd(c.date);
     if (perDay.has(d)) perDay.set(d, perDay.get(d)! + 1);
   }
 

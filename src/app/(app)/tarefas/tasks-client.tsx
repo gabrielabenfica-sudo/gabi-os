@@ -3,7 +3,7 @@
 import * as React from "react";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { CalendarDays, Columns3, GanttChart, List, Plus, Search, Settings2, UserRound, FolderKanban, ListChecks } from "lucide-react";
+import { CalendarCheck, CalendarDays, Columns3, GanttChart, List, Plus, Search, Settings2, UserRound, FolderKanban, ListChecks } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/form-controls";
 import { EmptyState, PageHeader, Segmented, WsDot } from "@/components/ui/misc";
@@ -14,15 +14,18 @@ import { TaskList } from "./task-list";
 import { TaskTimeline } from "./task-timeline";
 import { TaskDialog } from "./task-dialog";
 import { ColumnsDialog } from "./columns-dialog";
+import { TaskDay } from "./task-day";
+import type { TaskDayData } from "@/server/tasks-day";
 
 const TaskCalendar = dynamic(() => import("./task-calendar").then((m) => m.TaskCalendar), {
   ssr: false,
   loading: () => <div className="h-[600px] animate-pulse rounded-xl bg-muted" />,
 });
 
-export type TasksView = "kanban" | "lista" | "calendario" | "linha" | "responsavel" | "projeto";
+export type TasksView = "dia" | "kanban" | "lista" | "calendario" | "linha" | "responsavel" | "projeto";
 
 const VIEW_OPTIONS = [
+  { value: "dia" as const, label: "Dia", icon: CalendarCheck },
   { value: "kanban" as const, label: "Kanban", icon: Columns3 },
   { value: "lista" as const, label: "Lista", icon: List },
   { value: "calendario" as const, label: "Calendário", icon: CalendarDays },
@@ -36,6 +39,7 @@ export function TasksClient({
   boardWorkspaceId,
   globalFilter,
   tasks,
+  dayData,
   meta,
   openTaskId,
   openNew,
@@ -44,6 +48,7 @@ export function TasksClient({
   boardWorkspaceId: string | null;
   globalFilter: string;
   tasks: TaskCard[];
+  dayData: TaskDayData | null;
   meta: TaskMeta;
   openTaskId: string | null;
   openNew: boolean;
@@ -116,7 +121,11 @@ export function TasksClient({
     <div className="grid gap-4">
       <PageHeader
         title="Tarefas"
-        description="Demandas dos três ambientes, do backlog à conclusão."
+        description={
+          view === "dia"
+            ? "Uma lista simples, dia por dia: tarefa única ou tarefa que se repete."
+            : "Demandas dos três ambientes, do backlog à conclusão."
+        }
         actions={
           <>
             {view === "kanban" && (
@@ -124,7 +133,7 @@ export function TasksClient({
                 <Settings2 /> Colunas
               </Button>
             )}
-            <Button onClick={() => setDialog({ mode: "new" })}>
+            <Button onClick={() => setDialog({ mode: "new", dueDate: view === "dia" ? dayData?.day : undefined })}>
               <Plus /> Nova tarefa
             </Button>
           </>
@@ -133,7 +142,7 @@ export function TasksClient({
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="overflow-x-auto">
-          <Segmented ariaLabel="Visualização" value={view} options={VIEW_OPTIONS} onChange={(v) => setParams({ view: v === "kanban" ? null : v, t: null })} size="sm" />
+          <Segmented ariaLabel="Visualização" value={view} options={VIEW_OPTIONS} onChange={(v) => setParams({ view: v === "dia" ? null : v, t: null, dia: null })} size="sm" />
         </div>
         {view === "kanban" && meta.workspaces.length > 1 && (
           <div className="flex items-center gap-1" role="tablist" aria-label="Quadro do ambiente">
@@ -155,53 +164,66 @@ export function TasksClient({
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-2">
-        <div className="relative min-w-52 flex-1">
-          <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar tarefas…" className="pl-8" aria-label="Buscar tarefas" />
+      {view !== "dia" && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-2">
+          <div className="relative min-w-52 flex-1">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+            <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar tarefas…" className="pl-8" aria-label="Buscar tarefas" />
+          </div>
+          <FilterChip active={params.get("atrasadas") === "1"} onClick={() => toggle("atrasadas")}>Atrasadas</FilterChip>
+          {view !== "kanban" && <FilterChip active={params.get("concluidas") === "1"} onClick={() => toggle("concluidas")}>Concluídas</FilterChip>}
+          <FilterChip active={params.get("arquivadas") === "1"} onClick={() => toggle("arquivadas")}>Arquivadas</FilterChip>
+          <FilterChip active={params.get("modelos") === "1"} onClick={() => toggle("modelos")}>Modelos</FilterChip>
+          <Select aria-label="Projeto" value={params.get("projeto") ?? ""} onChange={(e) => setParams({ projeto: e.target.value })} className="w-40">
+            <option value="">Todos os projetos</option>
+            {visibleProjects.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </Select>
+          <Select aria-label="Etiqueta" value={params.get("etiqueta") ?? ""} onChange={(e) => setParams({ etiqueta: e.target.value })} className="w-36">
+            <option value="">Etiquetas</option>
+            {visibleLabels.map((l) => (
+              <option key={l.id} value={l.id}>{l.name}</option>
+            ))}
+          </Select>
+          <Select aria-label="Responsável" value={params.get("resp") ?? ""} onChange={(e) => setParams({ resp: e.target.value })} className="w-40">
+            <option value="">Responsáveis</option>
+            {meta.assignees.map((a) => (
+              <option key={a} value={a}>{a}</option>
+            ))}
+          </Select>
+          <Select aria-label="Prioridade" value={params.get("prioridade") ?? ""} onChange={(e) => setParams({ prioridade: e.target.value })} className="w-32">
+            <option value="">Prioridade</option>
+            <option value="URGENT">Urgente</option>
+            <option value="HIGH">Alta</option>
+            <option value="MEDIUM">Média</option>
+            <option value="LOW">Baixa</option>
+          </Select>
+          {activeFilters.length > 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setSearch("");
+                setParams(Object.fromEntries(activeFilters.map((k) => [k, null])));
+              }}
+            >
+              Limpar filtros
+            </Button>
+          )}
         </div>
-        <FilterChip active={params.get("atrasadas") === "1"} onClick={() => toggle("atrasadas")}>Atrasadas</FilterChip>
-        {view !== "kanban" && <FilterChip active={params.get("concluidas") === "1"} onClick={() => toggle("concluidas")}>Concluídas</FilterChip>}
-        <FilterChip active={params.get("arquivadas") === "1"} onClick={() => toggle("arquivadas")}>Arquivadas</FilterChip>
-        <FilterChip active={params.get("modelos") === "1"} onClick={() => toggle("modelos")}>Modelos</FilterChip>
-        <Select aria-label="Projeto" value={params.get("projeto") ?? ""} onChange={(e) => setParams({ projeto: e.target.value })} className="w-40">
-          <option value="">Todos os projetos</option>
-          {visibleProjects.map((p) => (
-            <option key={p.id} value={p.id}>{p.name}</option>
-          ))}
-        </Select>
-        <Select aria-label="Etiqueta" value={params.get("etiqueta") ?? ""} onChange={(e) => setParams({ etiqueta: e.target.value })} className="w-36">
-          <option value="">Etiquetas</option>
-          {visibleLabels.map((l) => (
-            <option key={l.id} value={l.id}>{l.name}</option>
-          ))}
-        </Select>
-        <Select aria-label="Responsável" value={params.get("resp") ?? ""} onChange={(e) => setParams({ resp: e.target.value })} className="w-40">
-          <option value="">Responsáveis</option>
-          {meta.assignees.map((a) => (
-            <option key={a} value={a}>{a}</option>
-          ))}
-        </Select>
-        <Select aria-label="Prioridade" value={params.get("prioridade") ?? ""} onChange={(e) => setParams({ prioridade: e.target.value })} className="w-32">
-          <option value="">Prioridade</option>
-          <option value="URGENT">Urgente</option>
-          <option value="HIGH">Alta</option>
-          <option value="MEDIUM">Média</option>
-          <option value="LOW">Baixa</option>
-        </Select>
-        {activeFilters.length > 0 && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setSearch("");
-              setParams(Object.fromEntries(activeFilters.map((k) => [k, null])));
-            }}
-          >
-            Limpar filtros
-          </Button>
-        )}
-      </div>
+      )}
+
+      {view === "dia" && dayData && (
+        <TaskDay
+          data={dayData}
+          meta={meta}
+          showWorkspace={globalFilter === "all"}
+          onSelectDay={(d) => setParams({ dia: d, t: null })}
+          onOpen={openTask}
+          onCreate={(dueDate) => setDialog({ mode: "new", dueDate })}
+        />
+      )}
 
       {view === "kanban" && boardWs && (
         <KanbanBoard

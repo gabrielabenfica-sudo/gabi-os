@@ -27,7 +27,8 @@ async function periodReview(userId: string, kind: "WEEKLY" | "MONTHLY", from: st
   const [completed, pending, overdue, events, habits, nextEvents, nextDue] = await Promise.all([
     db.task.findMany({ where: { ...base, status: { isDone: true }, completedAt: { gte: start, lt: end } }, select: { id: true, title: true }, take: 50 }),
     db.task.count({ where: { ...base, archivedAt: null, status: { isDone: false } } }),
-    db.task.count({ where: { ...base, archivedAt: null, status: { isDone: false }, dueDate: { lte: ymdToDate(to) } } }),
+    // Tarefa que se repete não conta como prazo vencido
+    db.task.count({ where: { ...base, archivedAt: null, repeat: "NONE", status: { isDone: false }, dueDate: { lte: ymdToDate(to) } } }),
     listOccurrences(userId, start, end),
     listHabits(userId, { from, to }, tz),
     listOccurrences(userId, next.start, next.end),

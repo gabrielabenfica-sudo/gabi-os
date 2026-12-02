@@ -5,6 +5,8 @@ import { AppError, NotFoundError } from "@/server/errors";
 import { accessibleWorkspaceIds, requireWorkspaceAccess } from "@/server/workspaces";
 import { addDaysYmd, dateToYmd, todayYmd, ymdToDate, zonedToUtc } from "@/lib/dates";
 import { isValidRRule, nextOccurrence } from "@/lib/recurrence";
+import { isRecurringTask, repeatError, TASK_REPEATS, taskOccursOn, type TaskRepeatValue } from "@/lib/task-days";
+import { createEvent, deleteEvent, updateEvent } from "@/server/calendar";
 
 // ═══════════════════════════════════════════════════════════════
 // Validação
@@ -28,6 +30,11 @@ export const taskCreateSchema = z.object({
   startDate: optionalYmd,
   dueDate: optionalYmd,
   rrule: rruleSchema.nullable().optional(),
+  // Repetição dia a dia (lista "Dia"): começa no prazo
+  repeat: z.enum(TASK_REPEATS).optional(),
+  repeatUntil: optionalYmd,
+  // "Colocar na agenda": compromisso de dia inteiro espelhando a tarefa única
+  inAgenda: z.boolean().optional(),
   estimateMinutes: z.number().int().min(0).max(100_000).nullable().optional(),
   links: z.array(linkSchema).max(50).optional(),
   labelIds: z.array(z.string()).max(30).optional(),
@@ -60,12 +67,16 @@ export function statusTimestamps(
   return patch;
 }
 
-/** Atrasada: tem prazo anterior a hoje e não está concluída, arquivada ou excluída. */
+/**
+ * Atrasada: tem prazo anterior a hoje e não está concluída, arquivada ou excluída.
+ * Tarefa que se repete dia a dia nunca fica "atrasada": o prazo é só o início da repetição.
+ */
 export function isOverdue(
-  task: { dueDate: Date | null; status: { isDone: boolean }; archivedAt?: Date | null; deletedAt?: Date | null },
+  task: { dueDate: Date | null; status: { isDone: boolean }; repeat?: TaskRepeatValue; archivedAt?: Date | null; deletedAt?: Date | null },
   today: string,
 ): boolean {
   if (!task.dueDate || task.status.isDone || task.archivedAt || task.deletedAt) return false;
+  if (task.repeat && isRecurringTask({ repeat: task.repeat })) return false;
   return dateToYmd(task.dueDate) < today;
 }
 
@@ -123,6 +134,7 @@ export async function listTasks(userId: string, filters: TaskFilters = {}, tz = 
   if (filters.overdue) {
     statusWhere.isDone = false;
     where.dueDate = { lt: ymdToDate(today) };
+    where.repeat = "NONE";
   }
   if (Object.keys(statusWhere).length) where.status = statusWhere;
   if (filters.dueFrom || filters.dueTo) {
@@ -232,8 +244,15 @@ export async function createTask(userId: string, input: TaskCreateInput) {
   if (data.startDate && data.dueDate && data.startDate > data.dueDate) {
     throw new AppError("O início não pode ser depois do prazo.");
   }
+  const repeat = data.repeat ?? "NONE";
+  const repeatUntil = isRecurringTask({ repeat }) ? data.repeatUntil ?? null : null;
+  const repeatMsg = repeatError({ repeat, dueDate: data.dueDate ?? null, repeatUntil });
+  if (repeatMsg) throw new AppError(repeatMsg);
+  if (isRecurringTask({ repeat }) && data.rrule) throw new AppError("Escolha só um tipo de repetição.");
+  const wantsAgenda = !!data.inAgenda && !isRecurringTask({ repeat }) && !!data.dueDate;
+  if (wantsAgenda) await requireWorkspaceAccess(userId, data.workspaceId, { module: "calendar", write: true });
   const now = new Date();
-  return db.task.create({
+  const created = await db.task.create({
     data: {
       workspaceId: data.workspaceId,
       statusId: status.id,
@@ -246,6 +265,8 @@ export async function createTask(userId: string, input: TaskCreateInput) {
       startDate: data.startDate ? ymdToDate(data.startDate) : null,
       dueDate: data.dueDate ? ymdToDate(data.dueDate) : null,
       rrule: data.rrule ?? null,
+      repeat,
+      repeatUntil: repeatUntil ? ymdToDate(repeatUntil) : null,
       estimateMinutes: data.estimateMinutes ?? null,
       links: data.links ?? undefined,
       isTemplate: data.isTemplate ?? false,
@@ -258,9 +279,12 @@ export async function createTask(userId: string, input: TaskCreateInput) {
     },
     include: taskCardInclude,
   });
+  if (!wantsAgenda) return created;
+  await syncTaskAgenda(userId, created.id, true);
+  return db.task.findUniqueOrThrow({ where: { id: created.id }, include: taskCardInclude });
 }
 
-const HISTORY_FIELDS = ["title", "priority", "assignee", "dueDate", "startDate", "projectId"] as const;
+const HISTORY_FIELDS = ["title", "priority", "assignee", "dueDate", "startDate", "projectId", "repeat", "repeatUntil"] as const;
 
 function historyValue(value: unknown): string | null {
   if (value === null || value === undefined) return null;
@@ -282,12 +306,33 @@ export async function updateTask(userId: string, taskId: string, input: TaskUpda
   if (data.startDate !== undefined) patch.startDate = data.startDate ? ymdToDate(data.startDate) : null;
   if (data.dueDate !== undefined) patch.dueDate = data.dueDate ? ymdToDate(data.dueDate) : null;
   if (data.rrule !== undefined) patch.rrule = data.rrule;
+  if (data.repeat !== undefined) patch.repeat = data.repeat;
+  if (data.repeatUntil !== undefined) patch.repeatUntil = data.repeatUntil ? ymdToDate(data.repeatUntil) : null;
   if (data.estimateMinutes !== undefined) patch.estimateMinutes = data.estimateMinutes;
   if (data.links !== undefined) patch.links = data.links;
 
   const start = patch.startDate !== undefined ? (patch.startDate as Date | null) : task.startDate;
   const due = patch.dueDate !== undefined ? (patch.dueDate as Date | null) : task.dueDate;
   if (start && due && start > due) throw new AppError("O início não pode ser depois do prazo.");
+
+  const repeat = (patch.repeat as TaskRepeatValue | undefined) ?? task.repeat;
+  if (isRecurringTask({ repeat })) {
+    // A repetição dia a dia substitui a antiga ("criar a próxima ao concluir")
+    if (data.rrule) throw new AppError("Escolha só um tipo de repetição.");
+    if (task.rrule) patch.rrule = null;
+  } else if (patch.repeat !== undefined || task.repeatUntil) {
+    patch.repeatUntil = null;
+  }
+  const until = patch.repeatUntil !== undefined ? (patch.repeatUntil as Date | null) : task.repeatUntil;
+  const repeatMsg = repeatError({ repeat, dueDate: due ? dateToYmd(due) : null, repeatUntil: until ? dateToYmd(until) : null });
+  if (repeatMsg) throw new AppError(repeatMsg);
+  const agendaFields = ["title", "description", "dueDate", "priority", "repeat"] as const;
+  const agendaWanted =
+    data.inAgenda !== undefined ? data.inAgenda : task.agendaEventId && agendaFields.some((f) => f in patch) ? true : undefined;
+  // Mexer no compromisso espelhado exige poder escrever na agenda; confere antes de salvar a tarefa
+  if (agendaWanted !== undefined && (agendaWanted ? !isRecurringTask({ repeat }) && due : task.agendaEventId)) {
+    await requireWorkspaceAccess(userId, task.workspaceId, { module: "calendar", write: true });
+  }
 
   const history: Prisma.TaskHistoryCreateManyTaskInput[] = [];
   for (const field of HISTORY_FIELDS) {
@@ -297,7 +342,7 @@ export async function updateTask(userId: string, taskId: string, input: TaskUpda
     if (before !== after) history.push({ field, fromValue: before, toValue: after });
   }
 
-  return db.$transaction(async (tx) => {
+  await db.$transaction(async (tx) => {
     if (data.labelIds !== undefined) {
       await tx.taskLabel.deleteMany({ where: { taskId } });
       if (data.labelIds.length) {
@@ -309,8 +354,62 @@ export async function updateTask(userId: string, taskId: string, input: TaskUpda
     if (data.statusId && data.statusId !== task.statusId) {
       await changeStatusTx(tx, task, data.statusId, undefined, tz);
     }
-    return tx.task.findUniqueOrThrow({ where: { id: taskId }, include: taskCardInclude });
   });
+  if (agendaWanted !== undefined) await syncTaskAgenda(userId, taskId, agendaWanted);
+  return db.task.findUniqueOrThrow({ where: { id: taskId }, include: taskCardInclude });
+}
+
+/**
+ * Mantém o compromisso da Agenda espelhando a tarefa única (criar, atualizar ou tirar).
+ * Tarefa que se repete, sem prazo ou excluída não fica na agenda.
+ */
+export async function syncTaskAgenda(userId: string, taskId: string, want: boolean, tz = "America/Sao_Paulo") {
+  const task = await db.task.findUnique({ where: { id: taskId } });
+  if (!task) throw new NotFoundError("Tarefa");
+  await requireWorkspaceAccess(userId, task.workspaceId, { module: "tasks", write: true });
+  const existing = task.agendaEventId ? await db.calendarEvent.findFirst({ where: { id: task.agendaEventId, deletedAt: null } }) : null;
+  const shouldHave = want && !task.deletedAt && !isRecurringTask(task) && !!task.dueDate;
+
+  if (shouldHave) {
+    const day = dateToYmd(task.dueDate!);
+    const input = {
+      workspaceId: task.workspaceId,
+      title: task.title,
+      description: task.description,
+      allDay: true,
+      startDate: day,
+      endDate: day,
+      priority: task.priority,
+      taskId: task.id,
+    };
+    if (existing) {
+      // Mantém o que foi ajustado direto na agenda (local, lembrete, status…)
+      await updateEvent(
+        userId,
+        existing.id,
+        {
+          ...input,
+          location: existing.location,
+          attendees: Array.isArray(existing.attendees) ? (existing.attendees as string[]) : undefined,
+          reminderMinutes: existing.reminderMinutes,
+          notes: existing.notes,
+          status: existing.status,
+          transparency: existing.transparency,
+        },
+        tz,
+        { allowConflict: true },
+      );
+      return existing.id;
+    }
+    const res = await createEvent(userId, input, tz, { allowConflict: true });
+    if (!res.saved) throw new AppError("Não foi possível colocar a tarefa na agenda.");
+    await db.task.update({ where: { id: task.id }, data: { agendaEventId: res.event.id } });
+    return res.event.id;
+  }
+
+  if (existing) await deleteEvent(userId, existing.id);
+  if (task.agendaEventId) await db.task.update({ where: { id: task.id }, data: { agendaEventId: null } });
+  return null;
 }
 
 type TaskWithStatus = Prisma.TaskGetPayload<{ include: { status: true } }>;
@@ -437,11 +536,13 @@ export async function archiveTask(userId: string, taskId: string, archived = tru
   await db.taskHistory.create({ data: { taskId, field: archived ? "archived" : "unarchived" } });
 }
 
-/** Exclusão lógica (inclui subtarefas). */
+/** Exclusão lógica (inclui subtarefas). O compromisso espelhado na agenda sai junto. */
 export async function deleteTask(userId: string, taskId: string) {
-  await loadForWrite(userId, taskId);
+  const task = await loadForWrite(userId, taskId);
+  if (task.agendaEventId) await requireWorkspaceAccess(userId, task.workspaceId, { module: "calendar", write: true });
   const now = new Date();
   await db.task.updateMany({ where: { OR: [{ id: taskId }, { parentId: taskId }] }, data: { deletedAt: now } });
+  if (task.agendaEventId) await syncTaskAgenda(userId, taskId, false);
 }
 
 export async function restoreTask(userId: string, taskId: string) {
@@ -474,6 +575,8 @@ export async function duplicateTask(userId: string, taskId: string, opts: { asTe
       startDate: asTemplate ? null : source.startDate,
       dueDate: asTemplate ? null : source.dueDate,
       rrule: source.rrule,
+      repeat: source.repeat,
+      repeatUntil: source.repeatUntil,
       estimateMinutes: source.estimateMinutes,
       links: (source.links ?? undefined) as Prisma.InputJsonValue | undefined,
       isTemplate: asTemplate,
@@ -671,11 +774,16 @@ export async function taskStats(userId: string, workspaceId: string | "all", tz:
   const ids = await accessibleWorkspaceIds(userId, "tasks", workspaceId);
   const today = todayYmd(tz);
   const base: Prisma.TaskWhereInput = { workspaceId: { in: ids }, deletedAt: null, archivedAt: null, isTemplate: false };
-  const [pending, inProgress, overdue, dueToday, doneInRange] = await Promise.all([
+  const [pending, inProgress, overdue, dueTodayOnce, recurring, doneInRange, recurringDoneInRange] = await Promise.all([
     db.task.count({ where: { ...base, status: { isDone: false } } }),
     db.task.count({ where: { ...base, status: { isDone: false, category: "IN_PROGRESS" } } }),
-    db.task.count({ where: { ...base, status: { isDone: false }, dueDate: { lt: ymdToDate(today) } } }),
-    db.task.count({ where: { ...base, status: { isDone: false }, dueDate: ymdToDate(today) } }),
+    // Tarefa que se repete não fica atrasada (cada dia é marcado à parte)
+    db.task.count({ where: { ...base, repeat: "NONE", status: { isDone: false }, dueDate: { lt: ymdToDate(today) } } }),
+    db.task.count({ where: { ...base, repeat: "NONE", status: { isDone: false }, dueDate: ymdToDate(today) } }),
+    db.task.findMany({
+      where: { ...base, repeat: { not: "NONE" }, dueDate: { lte: ymdToDate(today) }, OR: [{ repeatUntil: null }, { repeatUntil: { gte: ymdToDate(today) } }] },
+      select: { id: true, dueDate: true, repeat: true, repeatUntil: true, completions: { where: { date: ymdToDate(today) }, select: { id: true } } },
+    }),
     range
       ? db.task.count({
           where: {
@@ -685,8 +793,17 @@ export async function taskStats(userId: string, workspaceId: string | "all", tz:
           },
         })
       : Promise.resolve(0),
+    range
+      ? db.taskCompletion.count({ where: { task: base, date: { gte: ymdToDate(range.from), lte: ymdToDate(range.to) } } })
+      : Promise.resolve(0),
   ]);
-  return { pending, inProgress, overdue, dueToday, doneInRange };
+  // Repetidas que caem hoje e ainda não foram marcadas hoje
+  const dueTodayRecurring = recurring.filter(
+    (t) =>
+      !t.completions.length &&
+      taskOccursOn({ dueDate: dateToYmd(t.dueDate!), repeat: t.repeat, repeatUntil: t.repeatUntil ? dateToYmd(t.repeatUntil) : null }, today),
+  ).length;
+  return { pending, inProgress, overdue, dueToday: dueTodayOnce + dueTodayRecurring, doneInRange: doneInRange + recurringDoneInRange };
 }
 
 export { STATUS_CATEGORIES };
