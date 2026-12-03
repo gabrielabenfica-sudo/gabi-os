@@ -18,7 +18,7 @@ function rangeUtc(from: string, to: string, tz: string) {
 }
 
 async function periodReview(userId: string, kind: "WEEKLY" | "MONTHLY", from: string, to: string, tz: string): Promise<DigestData> {
-  const ids = await accessibleWorkspaceIds(userId, "tasks");
+  const ids = await accessibleWorkspaceIds(userId);
   const { start, end } = rangeUtc(from, to, tz);
   const nextFrom = addDaysYmd(to, 1);
   const nextTo = kind === "WEEKLY" ? addDaysYmd(nextFrom, 6) : endOfMonthYmd(nextFrom);
@@ -81,7 +81,7 @@ async function periodReview(userId: string, kind: "WEEKLY" | "MONTHLY", from: st
 /** Roteiros postados e metas do período (somente com dados registrados). */
 async function managementReview(userId: string, from: string, to: string, tz: string): Promise<DigestSection[]> {
   const out: DigestSection[] = [];
-  const scriptWs = await accessibleWorkspaceIds(userId, "content");
+  const scriptWs = await accessibleWorkspaceIds(userId);
   if (scriptWs.length) {
     const posted = await db.script.findMany({
       where: { workspaceId: { in: scriptWs }, deletedAt: null, status: "POSTED", postDate: { gte: ymdToDate(from), lte: ymdToDate(to) } },
@@ -91,7 +91,7 @@ async function managementReview(userId: string, from: string, to: string, tz: st
     });
     out.push({ title: "Roteiros postados", empty: "Nenhum roteiro postado no período.", items: posted.map((c) => ({ label: c.title, link: `/roteiros?r=${c.id}` })) });
   }
-  if ((await accessibleWorkspaceIds(userId, "goals")).length) {
+  {
     const goals = await listGoals(userId, { status: "ACTIVE" }, tz);
     out.push({
       title: "Metas",

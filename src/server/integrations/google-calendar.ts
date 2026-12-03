@@ -168,7 +168,7 @@ export async function listGoogleConnections(userId: string) {
 export async function updateExternalCalendar(userId: string, calendarId: string, input: { selected?: boolean; workspaceId?: string | null }) {
   const cal = await db.externalCalendar.findFirst({ where: { id: calendarId, connection: { userId } } });
   if (!cal) throw new NotFoundError("Calendário");
-  if (input.workspaceId) await requireWorkspaceAccess(userId, input.workspaceId, { module: "calendar", write: true });
+  if (input.workspaceId) await requireWorkspaceAccess(userId, input.workspaceId);
   return db.externalCalendar.update({ where: { id: calendarId }, data: { ...(input.selected !== undefined ? { selected: input.selected } : {}), ...(input.workspaceId !== undefined ? { workspaceId: input.workspaceId } : {}) } });
 }
 

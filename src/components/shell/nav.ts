@@ -55,7 +55,7 @@ export const NAV_SECTIONS: NavSection[] = [
 export const SYSTEM_SECTION: NavSection = {
   title: "Sistema",
   items: [
-    { href: "/configuracoes", label: "Configurações", icon: Settings, keywords: ["perfil", "senha", "ambientes", "exportar", "tema", "equipe", "integrações", "google"], shortcut: "G C" },
+    { href: "/configuracoes", label: "Configurações", icon: Settings, keywords: ["perfil", "senha", "ambientes", "exportar", "tema", "integrações", "google"], shortcut: "G C" },
   ],
 };
 

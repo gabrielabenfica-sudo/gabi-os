@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { requireUser } from "@/server/auth/current";
-import { accessibleWorkspaceIds, listWorkspaces } from "@/server/workspaces";
+import { listWorkspaces } from "@/server/workspaces";
 import { getWorkspaceFilter } from "@/server/workspace-filter";
 import { listHabits } from "@/server/habits";
 import {
@@ -57,8 +57,7 @@ export default async function RoutinePage({ searchParams }: { searchParams: Prom
     const period = PERIODS.find((p) => String(p) === sp.periodo) ?? 30;
     const showArchived = sp.arquivados === "1";
     const from = addDaysYmd(today, -(period - 1));
-    const ids = new Set(await accessibleWorkspaceIds(user.id, "habits"));
-    const habitWorkspaces = workspaces.filter((w) => ids.has(w.id));
+    const habitWorkspaces = workspaces;
     const filter = await getWorkspaceFilter(workspaces);
     const list = await listHabits(user.id, { workspaceId: filter, from, to: today, includeInactive: showArchived }, tz);
     habits = (

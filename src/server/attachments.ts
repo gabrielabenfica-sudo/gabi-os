@@ -1,6 +1,6 @@
 import { db } from "@/server/db";
 import { AppError, NotFoundError } from "@/server/errors";
-import { requireWorkspaceAccess, type ModuleKey } from "@/server/workspaces";
+import { requireWorkspaceAccess } from "@/server/workspaces";
 
 export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
 
@@ -14,13 +14,6 @@ const ALLOWED_TYPES = new Set([
   "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   "application/zip",
 ]);
-
-export const ATTACHABLE: Record<string, ModuleKey> = {
-  task: "tasks",
-  note: "notes",
-  event: "calendar",
-  script: "content",
-};
 
 async function resolveEntity(entityType: string, entityId: string): Promise<string> {
   const where = { id: entityId };
@@ -39,7 +32,7 @@ export async function addFileAttachment(
   input: { entityType: string; entityId: string; name: string; mimeType: string; bytes: Uint8Array },
 ) {
   const workspaceId = await resolveEntity(input.entityType, input.entityId);
-  await requireWorkspaceAccess(userId, workspaceId, { module: ATTACHABLE[input.entityType], write: true });
+  await requireWorkspaceAccess(userId, workspaceId);
   if (input.bytes.byteLength === 0) throw new AppError("O arquivo está vazio.");
   if (input.bytes.byteLength > MAX_ATTACHMENT_BYTES) throw new AppError("O arquivo passa do limite de 5 MB.");
   if (!ALLOWED_TYPES.has(input.mimeType)) throw new AppError("Tipo de arquivo não permitido.");
@@ -60,7 +53,7 @@ export async function addFileAttachment(
 
 export async function addLinkAttachment(userId: string, input: { entityType: string; entityId: string; name: string; url: string }) {
   const workspaceId = await resolveEntity(input.entityType, input.entityId);
-  await requireWorkspaceAccess(userId, workspaceId, { module: ATTACHABLE[input.entityType], write: true });
+  await requireWorkspaceAccess(userId, workspaceId);
   let url: URL;
   try {
     url = new URL(input.url);
@@ -76,7 +69,7 @@ export async function addLinkAttachment(userId: string, input: { entityType: str
 
 export async function listAttachments(userId: string, entityType: string, entityId: string) {
   const workspaceId = await resolveEntity(entityType, entityId);
-  await requireWorkspaceAccess(userId, workspaceId, { module: ATTACHABLE[entityType] });
+  await requireWorkspaceAccess(userId, workspaceId);
   return db.attachment.findMany({
     where: { entityType, entityId },
     select: { id: true, name: true, mimeType: true, sizeBytes: true, url: true, createdAt: true },
@@ -87,13 +80,13 @@ export async function listAttachments(userId: string, entityType: string, entity
 export async function getAttachmentFile(userId: string, attachmentId: string) {
   const att = await db.attachment.findUnique({ where: { id: attachmentId } });
   if (!att || !att.data) throw new NotFoundError("Arquivo");
-  await requireWorkspaceAccess(userId, att.workspaceId, { module: ATTACHABLE[att.entityType] });
+  await requireWorkspaceAccess(userId, att.workspaceId);
   return att;
 }
 
 export async function deleteAttachment(userId: string, attachmentId: string) {
   const att = await db.attachment.findUnique({ where: { id: attachmentId }, select: { workspaceId: true, entityType: true } });
   if (!att) throw new NotFoundError("Anexo");
-  await requireWorkspaceAccess(userId, att.workspaceId, { module: ATTACHABLE[att.entityType], write: true });
+  await requireWorkspaceAccess(userId, att.workspaceId);
   await db.attachment.delete({ where: { id: attachmentId } });
 }

@@ -29,7 +29,6 @@ export async function bootstrapUserData(tx: Prisma.TransactionClient, user: { id
         ...ws,
         position,
         ownerId: user.id,
-        members: { create: { userId: user.id, role: "OWNER" } },
         taskStatuses: {
           create: DEFAULT_TASK_STATUSES.map((s, i) => ({ ...s, position: i })),
         },

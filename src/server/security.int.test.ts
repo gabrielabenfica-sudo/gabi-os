@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { db } from "@/server/db";
 import { listWorkspaces } from "@/server/workspaces";
 import { createTestUser } from "../../tests/factories";
 import { todayYmd } from "@/lib/dates";
@@ -33,18 +32,5 @@ describe("permissões e isolamento", () => {
     await expect(createScript(b.id, { workspaceId: mentoria.id, title: "Invasão" })).rejects.toThrow();
     await expect(updateScript(b.id, script.id, { workspaceId: mentoria.id, title: "Invasão" })).rejects.toThrow();
     await expect(deleteScript(b.id, script.id)).rejects.toThrow();
-  });
-
-  it("colaboradora só vê roteiros se tiver o módulo liberado", async () => {
-    const owner = await createTestUser({ name: "Gabriela" });
-    const mentoria = (await listWorkspaces(owner.id)).find((w) => w.kind === "MENTORIA")!;
-    await createScript(owner.id, { workspaceId: mentoria.id, title: "Reels de bastidores" });
-    const helper = await createTestUser({ name: "Assistente" });
-    const member = await db.workspaceMember.create({ data: { workspaceId: mentoria.id, userId: helper.id, role: "VIEWER", modules: ["tasks"] } });
-    expect(await listScripts(helper.id)).toEqual([]);
-    await db.workspaceMember.update({ where: { id: member.id }, data: { modules: ["tasks", "content"] } });
-    expect((await listScripts(helper.id)).map((s) => s.title)).toEqual(["Reels de bastidores"]);
-    // Leitora não escreve
-    await expect(createScript(helper.id, { workspaceId: mentoria.id, title: "Novo" })).rejects.toThrow();
   });
 });

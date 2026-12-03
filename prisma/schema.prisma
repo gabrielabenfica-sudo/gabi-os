@@ -41,13 +41,11 @@ model User {
   deletedAt      DateTime?
 
   sessions            Session[]
-  memberships         WorkspaceMember[]
   ownedWorkspaces     Workspace[]          @relation("WorkspaceOwner")
   auditLogs           AuditLog[]
   calendarConnections CalendarConnection[]
   syncLogs            IntegrationSyncLog[]
   reviews             Review[]
-  invitationsSent     Invitation[]
   routineItems        RoutineItem[]
   routineRecurrences  RoutineRecurrence[]
   routineCategories   RoutineCategory[]
@@ -97,7 +95,6 @@ model Workspace {
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
 
-  members            WorkspaceMember[]
   projects           Project[]
   taskStatuses       TaskStatus[]
   tasks              Task[]
@@ -111,34 +108,10 @@ model Workspace {
   habits             Habit[]
   auditLogs          AuditLog[]
   attachments        Attachment[]
-  invitations        Invitation[]
   routineItems       RoutineItem[]
   routineRecurrences RoutineRecurrence[]
 
   @@index([ownerId])
-}
-
-enum MemberRole {
-  OWNER
-  ADMIN
-  EDITOR
-  VIEWER
-}
-
-model WorkspaceMember {
-  id          String     @id @default(cuid())
-  workspaceId String
-  workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  userId      String
-  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  role        MemberRole @default(VIEWER)
-  // Módulos permitidos para papéis não-OWNER (ex.: ["tasks","content"]).
-  // Financeiro e mentorados exigem permissão explícita.
-  modules     String[]   @default([])
-  createdAt   DateTime   @default(now())
-
-  @@unique([workspaceId, userId])
-  @@index([userId])
 }
 
 model AuditLog {
@@ -689,25 +662,8 @@ model HabitEntry {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// Equipe e revisões
+// Revisões
 // ═══════════════════════════════════════════════════════════════
-
-model Invitation {
-  id          String     @id @default(cuid())
-  workspaceId String
-  workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  email       String
-  role        MemberRole @default(EDITOR)
-  modules     String[]   @default([])
-  tokenHash   String     @unique
-  invitedById String
-  invitedBy   User       @relation(fields: [invitedById], references: [id], onDelete: Cascade)
-  expiresAt   DateTime
-  acceptedAt  DateTime?
-  createdAt   DateTime   @default(now())
-
-  @@index([workspaceId])
-}
 
 // Revisão semanal/mensal escrita pela usuária (os números vêm dos módulos)
 model Review {

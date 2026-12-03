@@ -1,5 +1,5 @@
 import { requireUser } from "@/server/auth/current";
-import { accessibleWorkspaceIds, listWorkspaces } from "@/server/workspaces";
+import { listWorkspaces } from "@/server/workspaces";
 import { getWorkspaceFilter } from "@/server/workspace-filter";
 import { listFolders } from "@/server/notes";
 import { NotesClient } from "./notes-client";
@@ -10,8 +10,7 @@ export default async function NotesPage({ searchParams }: { searchParams: Promis
   const user = await requireUser();
   const sp = await searchParams;
   const all = await listWorkspaces(user.id);
-  const ids = new Set(await accessibleWorkspaceIds(user.id, "notes"));
-  const workspaces = all.filter((w) => ids.has(w.id));
+  const workspaces = all;
   const filter = await getWorkspaceFilter(all);
   const folders = await listFolders(user.id);
 

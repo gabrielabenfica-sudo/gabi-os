@@ -1,6 +1,6 @@
 import { requireUser } from "@/server/auth/current";
 import { db } from "@/server/db";
-import { accessibleWorkspaceIds, listWorkspaces } from "@/server/workspaces";
+import { listWorkspaces } from "@/server/workspaces";
 import { getWorkspaceFilter } from "@/server/workspace-filter";
 import { listProjects } from "@/server/tasks";
 import { addDaysYmd, endOfMonthYmd, isValidYm, startOfWeekYmd, todayYmd } from "@/lib/dates";
@@ -15,13 +15,11 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
   const user = await requireUser();
   const sp = await searchParams;
   const all = await listWorkspaces(user.id);
-  const ids = new Set(await accessibleWorkspaceIds(user.id, "calendar"));
-  const workspaces = all.filter((w) => ids.has(w.id));
+  const workspaces = all;
   const filter = await getWorkspaceFilter(all);
   const today = todayYmd(user.timezone);
-  const scriptWs = new Set(await accessibleWorkspaceIds(user.id, "content"));
-  const aba = sp.aba === "postagens" && scriptWs.size ? "postagens" : "agenda";
-  const tabs = scriptWs.size ? (
+  const aba = sp.aba === "postagens" && workspaces.length ? "postagens" : "agenda";
+  const tabs = workspaces.length ? (
     <LinkTabs
       current={aba}
       tabs={[
@@ -40,7 +38,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
       listScripts(user.id, { workspaceIds: scope, from: gridStart, to: gridEnd }),
       listScripts(user.id, { workspaceIds: scope }),
     ]);
-    const scriptWorkspaces = all.filter((w) => scriptWs.has(w.id)).map((w) => ({ id: w.id, name: w.name, color: w.color }));
+    const scriptWorkspaces = workspaces.map((w) => ({ id: w.id, name: w.name, color: w.color }));
     return (
       <PostsAgenda
         month={month}
@@ -48,13 +46,13 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
         scripts={scripts}
         undated={everything.filter((s) => !s.postDate)}
         workspaces={scriptWorkspaces}
-        defaultWorkspaceId={filter !== "all" && scriptWs.has(filter) ? filter : scriptWorkspaces[0]!.id}
+        defaultWorkspaceId={filter !== "all" && workspaces.some((w) => w.id === filter) ? filter : scriptWorkspaces[0]!.id}
         tabs={tabs}
       />
     );
   }
 
-  const taskWs = await accessibleWorkspaceIds(user.id, "tasks");
+  const taskWs = workspaces.map((w) => w.id);
   const [tasks, projects] = await Promise.all([
     db.task.findMany({
       where: { workspaceId: { in: taskWs }, deletedAt: null, archivedAt: null, isTemplate: false, status: { isDone: false } },

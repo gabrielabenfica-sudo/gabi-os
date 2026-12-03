@@ -11,7 +11,7 @@ integração com o Instagram foram removidos (os conteúdos já cadastrados vira
 
 | Módulo | Status |
 |--------|--------|
-| Fundação: autenticação, sessões, ambientes, configurações, equipe, exportação | ✅ Testado no CI |
+| Fundação: autenticação, sessões, ambientes, configurações, exportação | ✅ Testado no CI |
 | Dashboard, Rotina (com Hábitos), Agenda (com Postagens), Tarefas, Roteiros, Anotações | ✅ Testado no CI |
 | Metas, Objetivos e Revisões | ✅ Testado no CI |
 | Google Calendar | ✅ Testado com respostas simuladas (ver abaixo) |
@@ -96,7 +96,7 @@ abertura leva cerca de 50 segundos).
 - **Objetivos** (`/objetivos`): objetivos pessoais de longo prazo, agrupados por área da vida, com as mesmas regras de progresso das metas.
 - **Revisões** (`/revisoes`): semanal e mensal, com os números do período (tarefas, agenda, hábitos, roteiros postados, metas) e a reflexão (vitórias, desafios, aprendizados, prioridades e nota).
 - **Google Calendar** (Configurações → Integrações): conecta uma ou mais contas, escolhe quais calendários sincronizar e em qual ambiente cada um entra. Traz eventos (60 dias para trás, 12 meses para frente) e envia ao Google o que é criado, alterado ou excluído no app nos ambientes ligados. Falhas ficam pendentes e são reenviadas.
-- **Equipe** (Configurações → Equipe): convite por link de uso único (7 dias) com papel (administradora, editora, leitora) e módulos liberados. Remoção encerra o acesso na hora.
+- **Uso individual:** cada ambiente pertence só à dona da conta. Não há equipe, convites nem papéis.
 
 > **Sobre os testes do Google Calendar:** os testes automáticos verificam toda a lógica do app (mapeamento, renovação de token, envio, pendências) com respostas simuladas no formato da documentação da API. A primeira conexão com uma conta real só pode ser feita depois de configurar as credenciais acima.
 

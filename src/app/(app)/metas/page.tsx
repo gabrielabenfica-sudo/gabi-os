@@ -1,6 +1,6 @@
 import { Target } from "lucide-react";
 import { requireUser } from "@/server/auth/current";
-import { accessibleWorkspaceIds, listWorkspaces } from "@/server/workspaces";
+import { listWorkspaces } from "@/server/workspaces";
 import { getWorkspaceFilter } from "@/server/workspace-filter";
 import { listGoals } from "@/server/goals";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -13,8 +13,7 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
   const user = await requireUser();
   const sp = await searchParams;
   const all = await listWorkspaces(user.id);
-  const ids = new Set(await accessibleWorkspaceIds(user.id, "goals"));
-  const workspaces = all.filter((w) => ids.has(w.id));
+  const workspaces = all;
   if (!workspaces.length) return <EmptyState icon={Target} title="Sem acesso às metas" />;
   const filter = await getWorkspaceFilter(all);
   const status = sp.status ?? "ACTIVE";
@@ -24,7 +23,7 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
       goals={goals}
       status={status}
       workspaces={workspaces.map((w) => ({ id: w.id, name: w.name, color: w.color, kind: w.kind }))}
-      defaultWorkspaceId={filter !== "all" && ids.has(filter) ? filter : workspaces[0]!.id}
+      defaultWorkspaceId={filter !== "all" && workspaces.some((w) => w.id === filter) ? filter : workspaces[0]!.id}
       today={todayYmd(user.timezone)}
       openId={sp.meta ?? null}
       openNew={sp.nova === "1"}

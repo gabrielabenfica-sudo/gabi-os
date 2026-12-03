@@ -30,7 +30,7 @@ export type LinkableType = (typeof LINKABLE)[number];
 // ─── Cadernos (pastas) ─────────────────────────────────────────
 
 export async function listFolders(userId: string, workspaceFilter: string | "all" = "all") {
-  const ids = await accessibleWorkspaceIds(userId, "notes", workspaceFilter);
+  const ids = await accessibleWorkspaceIds(userId, workspaceFilter);
   return db.noteFolder.findMany({ where: { workspaceId: { in: ids } }, orderBy: [{ position: "asc" }, { name: "asc" }] });
 }
 
@@ -38,7 +38,7 @@ export async function createFolder(userId: string, input: { workspaceId: string;
   const data = z
     .object({ workspaceId: z.string(), name: z.string().trim().min(1, "Informe o nome.").max(80), parentId: z.string().nullable().optional() })
     .parse(input);
-  await requireWorkspaceAccess(userId, data.workspaceId, { module: "notes", write: true });
+  await requireWorkspaceAccess(userId, data.workspaceId);
   if (data.parentId) {
     const parent = await db.noteFolder.findFirst({ where: { id: data.parentId, workspaceId: data.workspaceId } });
     if (!parent) throw new AppError("Caderno pai inválido.");
@@ -50,7 +50,7 @@ export async function createFolder(userId: string, input: { workspaceId: string;
 async function loadFolder(userId: string, folderId: string) {
   const folder = await db.noteFolder.findUnique({ where: { id: folderId } });
   if (!folder) throw new NotFoundError("Caderno");
-  await requireWorkspaceAccess(userId, folder.workspaceId, { module: "notes", write: true });
+  await requireWorkspaceAccess(userId, folder.workspaceId);
   return folder;
 }
 
@@ -80,7 +80,7 @@ export async function deleteFolder(userId: string, folderId: string) {
 export type NoteListFilters = { workspaceId?: string | "all"; folderId?: string | null; favorites?: boolean; search?: string; includeDeleted?: boolean };
 
 export async function listNotes(userId: string, filters: NoteListFilters = {}) {
-  const ids = await accessibleWorkspaceIds(userId, "notes", filters.workspaceId ?? "all");
+  const ids = await accessibleWorkspaceIds(userId, filters.workspaceId ?? "all");
   const where: Prisma.NoteWhereInput = { workspaceId: { in: ids }, deletedAt: filters.includeDeleted ? { not: null } : null };
   if (filters.folderId !== undefined) where.folderId = filters.folderId;
   if (filters.favorites) where.favorite = true;
@@ -103,7 +103,7 @@ export async function listNotes(userId: string, filters: NoteListFilters = {}) {
 export async function getNote(userId: string, noteId: string) {
   const note = await db.note.findFirst({ where: { id: noteId }, include: { links: true, workspace: { select: { id: true, name: true, color: true } } } });
   if (!note) throw new NotFoundError("Anotação");
-  await requireWorkspaceAccess(userId, note.workspaceId, { module: "notes" });
+  await requireWorkspaceAccess(userId, note.workspaceId);
   return { ...note, links: await describeLinks(note.links) };
 }
 
@@ -116,7 +116,7 @@ export async function createNote(userId: string, input: { workspaceId: string; f
       content: contentSchema.optional(),
     })
     .parse(input);
-  await requireWorkspaceAccess(userId, data.workspaceId, { module: "notes", write: true });
+  await requireWorkspaceAccess(userId, data.workspaceId);
   if (data.folderId && !(await db.noteFolder.findFirst({ where: { id: data.folderId, workspaceId: data.workspaceId } }))) {
     throw new AppError("Caderno inválido para este ambiente.");
   }
@@ -134,7 +134,7 @@ export async function createNote(userId: string, input: { workspaceId: string; f
 async function loadForWrite(userId: string, noteId: string) {
   const note = await db.note.findUnique({ where: { id: noteId } });
   if (!note) throw new NotFoundError("Anotação");
-  await requireWorkspaceAccess(userId, note.workspaceId, { module: "notes", write: true });
+  await requireWorkspaceAccess(userId, note.workspaceId);
   return note;
 }
 
@@ -237,7 +237,7 @@ export async function unlinkNote(userId: string, linkId: string) {
 
 /** Anotações vinculadas a um item (para mostrar na tarefa/compromisso). */
 export async function notesLinkedTo(userId: string, entityType: LinkableType, entityId: string) {
-  const ids = await accessibleWorkspaceIds(userId, "notes");
+  const ids = await accessibleWorkspaceIds(userId);
   return db.note.findMany({
     where: { workspaceId: { in: ids }, deletedAt: null, links: { some: { entityType, entityId } } },
     select: { id: true, title: true, updatedAt: true },

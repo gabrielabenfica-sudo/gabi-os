@@ -60,7 +60,7 @@ export async function getDashboard(userId: string, tz: string, workspaceFilter: 
   const now = new Date();
   const rangeStart = zonedToUtc(range.from, "00:00", tz);
   const rangeEnd = zonedToUtc(addDaysYmd(range.to, 1), "00:00", tz);
-  const taskWs = await accessibleWorkspaceIds(userId, "tasks", workspaceFilter);
+  const taskWs = await accessibleWorkspaceIds(userId, workspaceFilter);
   const open = { workspaceId: { in: taskWs }, deletedAt: null, archivedAt: null, isTemplate: false, status: { isDone: false } };
 
   const [stats, periodEvents, upcoming, priorities, overdue, completed, habits] = await Promise.all([

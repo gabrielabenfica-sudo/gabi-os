@@ -80,7 +80,7 @@ async function tasksInRange(workspaceIds: string[], from: string, to: string) {
 export async function getTaskDay(userId: string, input: { day: string; workspaceFilter?: string | "all"; tz: string }): Promise<TaskDayData> {
   const day = ymd.parse(input.day);
   const filter = input.workspaceFilter ?? "all";
-  const ids = await accessibleWorkspaceIds(userId, "tasks", filter);
+  const ids = await accessibleWorkspaceIds(userId, filter);
   const weekStart = startOfWeekYmd(day);
   const week = eachDayYmd(weekStart, addDaysYmd(weekStart, 6));
 
@@ -126,7 +126,7 @@ export async function setTaskDoneOnDay(userId: string, taskId: string, dayInput:
   const day = ymd.parse(dayInput);
   const task = await db.task.findFirst({ where: { id: taskId, deletedAt: null } });
   if (!task) throw new NotFoundError("Tarefa");
-  await requireWorkspaceAccess(userId, task.workspaceId, { module: "tasks", write: true });
+  await requireWorkspaceAccess(userId, task.workspaceId);
 
   if (!isRecurringTask(task)) {
     const updated = await setTaskDone(userId, taskId, done, tz);
@@ -159,7 +159,7 @@ const hmIn = (d: Date, tz: string) =>
  */
 export async function listDayAgendaEvents(userId: string, dayInput: string, tz: string, workspaceFilter: string | "all" = "all"): Promise<DayAgendaEvent[] | null> {
   const day = ymd.parse(dayInput);
-  const ids = await accessibleWorkspaceIds(userId, "calendar", workspaceFilter);
+  const ids = await accessibleWorkspaceIds(userId, workspaceFilter);
   if (!ids.length) return null;
   // Janela folgada; o recorte exato é feito depois (dia inteiro em UTC, com horário no fuso)
   const wideFrom = ymdToDate(addDaysYmd(day, -1));

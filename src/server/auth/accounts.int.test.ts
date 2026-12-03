@@ -22,8 +22,6 @@ describe("cadastro", () => {
     expect(workspaces[1]!.name).toBe("Pessoal Gabriela");
 
     for (const ws of workspaces) {
-      const member = await db.workspaceMember.findUnique({ where: { workspaceId_userId: { workspaceId: ws.id, userId: user.id } } });
-      expect(member?.role).toBe("OWNER");
       expect(await db.taskStatus.count({ where: { workspaceId: ws.id } })).toBe(DEFAULT_TASK_STATUSES.length);
     }
   });
