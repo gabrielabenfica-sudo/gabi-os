@@ -13,7 +13,7 @@ export default async function RegisterPage() {
       <div className="grid gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">Cadastro desativado</h1>
         <p className="text-sm text-muted-foreground">
-          Esta central já tem uma administradora. Novos acessos são liberados por ela.
+          Este app é de uso individual e já tem uma conta. Não é possível criar outra.
         </p>
         <Link href="/login" className="text-sm font-medium text-primary hover:underline">
           Voltar para o login

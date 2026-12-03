@@ -28,15 +28,12 @@ tests/               setup do banco de teste e fábricas
 ## Ambientes e autorização
 
 - Cada registro de negócio pertence a um `Workspace` (TURBO, PESSOAL ou MENTORIA).
-- `WorkspaceMember` define o papel (OWNER, ADMIN, EDITOR, VIEWER) e, para EDITOR/VIEWER, a lista
-  explícita de módulos permitidos (tarefas, agenda, anotações, metas, hábitos e roteiros — a chave
-  do módulo de roteiros é `content`).
-- `requireWorkspaceAccess(userId, workspaceId, { module, write })` é chamado no servidor antes de
-  qualquer leitura ou escrita.
+- O app é de uso individual: cada ambiente tem uma única dona (`Workspace.ownerId`). Não há equipe,
+  convites, papéis nem permissões por módulo (removidos em dezembro de 2026).
+- `requireWorkspaceAccess(userId, workspaceId)` é chamado no servidor antes de qualquer leitura ou
+  escrita e só deixa passar a dona do ambiente. `accessibleWorkspaceIds(userId, filtro?)` lista os
+  ambientes dela.
 - O filtro de ambiente no topo é um cookie validado no servidor contra os ambientes da usuária.
-- Equipe (`/configuracoes/equipe`): a dona ou uma administradora convida por link de uso único
-  (7 dias; só o SHA-256 do token fica no banco), escolhendo papel e módulos. Colaboradoras
-  convidadas não ganham ambientes próprios.
 - Rotina (atividades, recorrências, categorias, plano do dia) e revisões são pessoais (pertencem à
   usuária, não a um ambiente; o ambiente da atividade é só uma etiqueta) e nunca são compartilhadas.
 
@@ -91,7 +88,7 @@ tests/               setup do banco de teste e fábricas
 ## Auditoria e privacidade
 
 - `AuditLog` registra cadastro, login/logout, troca de senha, alterações de perfil e de ambientes,
-  exportações, alterações de roteiros e metas (com antes/depois), convites e mudanças de permissão.
+  exportações e alterações de roteiros e metas (com antes/depois).
 - Campos com `password`, `token` ou `secret` no nome nunca entram no log.
 - Tokens OAuth ficam criptografados com AES-256-GCM (`src/server/crypto.ts`, chave em `ENCRYPTION_KEY`).
 - A exportação JSON inclui todos os dados da usuária e exclui segredos.

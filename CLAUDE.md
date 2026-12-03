@@ -12,7 +12,7 @@ repositório já tinha nessas telas. Antes de mudar algo grande, leia `README.md
 - Não afirmar que uma integração funciona sem testá-la de verdade.
 - Toda interface, mensagem de erro e comentário em português do Brasil.
 - Só considerar uma tarefa concluída depois de implementada **e** testada (CI verde).
-- Finanças, CRM, Mentorados, Conteúdo, MAAS, Relatórios e Notificações foram removidos a pedido da usuária.
+- Finanças, CRM, Mentorados, Conteúdo, MAAS, Relatórios, Notificações e Equipe foram removidos a pedido da usuária.
 
 ## Stack
 
@@ -23,11 +23,11 @@ Playwright · dnd-kit · FullCalendar · TipTap · rrule · Recharts · sonner �
 ## Onde fica cada coisa
 
 - `src/server/*` — regras de negócio. Funções recebem `userId` explícito e chamam
-  `requireWorkspaceAccess(userId, workspaceId, { module, write })` antes de ler/gravar.
-  Módulos de permissão: tasks, calendar, notes, goals, habits, content (= Roteiros).
+  `requireWorkspaceAccess(userId, workspaceId)` antes de ler/gravar (só a dona do ambiente passa;
+  o app é de uso individual, sem equipe, convites nem papéis).
   - `tasks.ts` + `tasks-day.ts` (visão Dia, repetição e conclusão por dia), `calendar.ts`, `notes.ts`,
     `habits.ts`, `routine.ts` (atividades, recorrências, categorias, plano do dia), `scripts.ts`
-    (roteiros), `goals.ts`, `reviews.ts` + `review-digest.ts`, `dashboard.ts`, `team.ts`
+    (roteiros), `goals.ts`, `reviews.ts` + `review-digest.ts`, `dashboard.ts`
   - `integrations/` (Google Calendar — testado só com respostas simuladas)
 - `src/lib/*` — funções puras e testáveis (datas, recorrência, rotina, tarefas do dia, metas, roteiros).
 - `src/app/(app)/<módulo>/` — páginas (`page.tsx` servidor) + `*-client.tsx` + `actions.ts`.

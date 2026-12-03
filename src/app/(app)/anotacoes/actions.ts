@@ -81,12 +81,12 @@ export async function searchLinkTargetsAction(query: string) {
   const u = await requireUser();
   return run(async () => {
     const q = query.trim();
-    const [taskWs, calWs] = await Promise.all([accessibleWorkspaceIds(u.id, "tasks"), accessibleWorkspaceIds(u.id, "calendar")]);
+    const wsIds = await accessibleWorkspaceIds(u.id);
     const contains = { contains: q, mode: "insensitive" as const };
     const [tasks, events, projects] = await Promise.all([
-      db.task.findMany({ where: { workspaceId: { in: taskWs }, deletedAt: null, title: contains }, select: { id: true, title: true }, take: 8, orderBy: { updatedAt: "desc" } }),
-      db.calendarEvent.findMany({ where: { workspaceId: { in: calWs }, deletedAt: null, title: contains }, select: { id: true, title: true }, take: 8, orderBy: { start: "desc" } }),
-      db.project.findMany({ where: { workspaceId: { in: taskWs }, name: contains }, select: { id: true, name: true }, take: 5 }),
+      db.task.findMany({ where: { workspaceId: { in: wsIds }, deletedAt: null, title: contains }, select: { id: true, title: true }, take: 8, orderBy: { updatedAt: "desc" } }),
+      db.calendarEvent.findMany({ where: { workspaceId: { in: wsIds }, deletedAt: null, title: contains }, select: { id: true, title: true }, take: 8, orderBy: { start: "desc" } }),
+      db.project.findMany({ where: { workspaceId: { in: wsIds }, name: contains }, select: { id: true, name: true }, take: 5 }),
     ]);
     return [
       ...tasks.map((t) => ({ type: "task", id: t.id, label: t.title })),

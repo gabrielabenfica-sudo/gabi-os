@@ -58,9 +58,7 @@ export default async function SettingsPage() {
           </CardHeader>
           <CardContent>
             <WorkspacesForm
-              workspaces={workspaces
-                .filter((w) => w.role === "OWNER")
-                .map((w) => ({ id: w.id, name: w.name, color: w.color, kind: w.kind }))}
+              workspaces={workspaces.map((w) => ({ id: w.id, name: w.name, color: w.color, kind: w.kind }))}
             />
           </CardContent>
         </Card>
@@ -91,18 +89,6 @@ export default async function SettingsPage() {
                 created: formatDateTimeBR(s.createdAt, user.timezone),
               }))}
             />
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Equipe</CardTitle>
-            <CardDescription>Convide colaboradores para um ambiente e escolha os módulos que cada pessoa vê.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button asChild variant="outline">
-              <a href="/configuracoes/equipe">Gerenciar equipe</a>
-            </Button>
           </CardContent>
         </Card>
 

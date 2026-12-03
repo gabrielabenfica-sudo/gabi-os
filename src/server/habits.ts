@@ -115,7 +115,7 @@ export async function listHabits(
   opts: { workspaceId?: string | "all"; from: string; to: string; includeInactive?: boolean },
   tz: string,
 ) {
-  const ids = await accessibleWorkspaceIds(userId, "habits", opts.workspaceId ?? "all");
+  const ids = await accessibleWorkspaceIds(userId, opts.workspaceId ?? "all");
   const habits = await db.habit.findMany({
     where: { workspaceId: { in: ids }, ...(opts.includeInactive ? {} : { active: true }) },
     include: {
@@ -162,7 +162,7 @@ function normalize(data: z.output<typeof habitSchema>) {
 
 export async function createHabit(userId: string, input: HabitInput) {
   const data = habitSchema.parse(input);
-  await requireWorkspaceAccess(userId, data.workspaceId, { module: "habits", write: true });
+  await requireWorkspaceAccess(userId, data.workspaceId);
   const last = await db.habit.findFirst({ where: { workspaceId: data.workspaceId }, orderBy: { position: "desc" } });
   return db.habit.create({ data: { workspaceId: data.workspaceId, ...normalize(data), position: (last?.position ?? -1) + 1 } });
 }
@@ -170,7 +170,7 @@ export async function createHabit(userId: string, input: HabitInput) {
 async function loadForWrite(userId: string, habitId: string) {
   const habit = await db.habit.findUnique({ where: { id: habitId } });
   if (!habit) throw new NotFoundError("Hábito");
-  await requireWorkspaceAccess(userId, habit.workspaceId, { module: "habits", write: true });
+  await requireWorkspaceAccess(userId, habit.workspaceId);
   return habit;
 }
 
@@ -178,7 +178,7 @@ export async function updateHabit(userId: string, habitId: string, input: HabitI
   const habit = await loadForWrite(userId, habitId);
   const data = habitSchema.parse(input);
   if (data.workspaceId !== habit.workspaceId) {
-    await requireWorkspaceAccess(userId, data.workspaceId, { module: "habits", write: true });
+    await requireWorkspaceAccess(userId, data.workspaceId);
   }
   return db.habit.update({ where: { id: habitId }, data: { workspaceId: data.workspaceId, ...normalize(data) } });
 }
@@ -213,7 +213,7 @@ export async function reorderHabits(userId: string, orderedIds: string[]) {
   const habits = await db.habit.findMany({ where: { id: { in: orderedIds } } });
   if (habits.length !== orderedIds.length) throw new AppError("Lista inválida.");
   for (const wsId of new Set(habits.map((h) => h.workspaceId))) {
-    await requireWorkspaceAccess(userId, wsId, { module: "habits", write: true });
+    await requireWorkspaceAccess(userId, wsId);
   }
   await db.$transaction(orderedIds.map((id, position) => db.habit.update({ where: { id }, data: { position } })));
 }

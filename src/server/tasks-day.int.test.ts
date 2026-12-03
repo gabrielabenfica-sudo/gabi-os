@@ -114,19 +114,13 @@ describe("tarefas do dia: marcar como feita", () => {
     expect(day.tasks.find((t) => t.id === once.id)!.doneOnDay).toBe(true);
   });
 
-  it("respeita permissões: outra usuária e colaboradora só leitura não marcam", async () => {
+  it("respeita permissões: outra usuária não marca nem vê", async () => {
     const { user, mentoria } = await setup();
     const t = await createTask(user.id, { workspaceId: mentoria.id, title: "Mentoria", dueDate: WED, repeat: "DAILY" });
     const intruder = await createTestUser();
     await expect(setTaskDoneOnDay(intruder.id, t.id, WED, true, TZ)).rejects.toBeInstanceOf(ForbiddenError);
     expect((await getTaskDay(intruder.id, { day: WED, tz: TZ })).tasks).toHaveLength(0);
-
-    const helper = await createTestUser();
-    await db.workspaceMember.create({ data: { workspaceId: mentoria.id, userId: helper.id, role: "VIEWER", modules: ["tasks"] } });
-    const seen = await getTaskDay(helper.id, { day: WED, tz: TZ, workspaceFilter: mentoria.id });
-    expect(seen.tasks.map((x) => x.id)).toEqual([t.id]);
-    expect(seen.agenda).toBeNull(); // sem módulo de agenda
-    await expect(setTaskDoneOnDay(helper.id, t.id, WED, true, TZ)).rejects.toBeInstanceOf(ForbiddenError);
+    expect((await getTaskDay(intruder.id, { day: WED, tz: TZ, workspaceFilter: mentoria.id })).tasks).toHaveLength(0);
     expect(await db.taskCompletion.count()).toBe(0);
   });
 });
@@ -196,17 +190,13 @@ describe("tarefas do dia: colocar na agenda", () => {
     expect((await db.calendarEvent.findUniqueOrThrow({ where: { id: t3.agendaEventId! } })).deletedAt).not.toBeNull();
   });
 
-  it("exige permissão de escrita na agenda", async () => {
+  it("outra usuária não cria nem muda tarefas no ambiente da dona", async () => {
     const { user, mentoria } = await setup();
-    const helper = await createTestUser();
-    await db.workspaceMember.create({ data: { workspaceId: mentoria.id, userId: helper.id, role: "EDITOR", modules: ["tasks"] } });
-    await expect(createTask(helper.id, { workspaceId: mentoria.id, title: "X", dueDate: WED, inAgenda: true })).rejects.toBeInstanceOf(ForbiddenError);
+    const intruder = await createTestUser();
+    await expect(createTask(intruder.id, { workspaceId: mentoria.id, title: "X", dueDate: WED, inAgenda: true })).rejects.toBeInstanceOf(ForbiddenError);
     expect(await db.task.count()).toBe(0);
-    const ok = await createTask(helper.id, { workspaceId: mentoria.id, title: "Sem agenda", dueDate: WED });
-    expect(ok.agendaEventId).toBeNull();
-    // A dona colocou na agenda; a colaboradora sem agenda não consegue mudar o dia
-    await updateTask(user.id, ok.id, { inAgenda: true });
-    await expect(updateTask(helper.id, ok.id, { dueDate: "2026-12-05" })).rejects.toBeInstanceOf(ForbiddenError);
+    const ok = await createTask(user.id, { workspaceId: mentoria.id, title: "Da dona", dueDate: WED, inAgenda: true });
+    await expect(updateTask(intruder.id, ok.id, { dueDate: "2026-12-05" })).rejects.toBeInstanceOf(ForbiddenError);
     expect((await db.task.findUniqueOrThrow({ where: { id: ok.id } })).dueDate!.toISOString().slice(0, 10)).toBe(WED);
   });
 });

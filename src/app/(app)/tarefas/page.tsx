@@ -1,6 +1,6 @@
 import { requireUser } from "@/server/auth/current";
 import { db } from "@/server/db";
-import { accessibleWorkspaceIds, listWorkspaces } from "@/server/workspaces";
+import { listWorkspaces } from "@/server/workspaces";
 import { getWorkspaceFilter } from "@/server/workspace-filter";
 import { listAssignees, listLabels, listProjects, listTasks, type TaskFilters } from "@/server/tasks";
 import { getTaskDay } from "@/server/tasks-day";
@@ -17,10 +17,8 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const user = await requireUser();
   const sp = await searchParams;
   const allWorkspaces = await listWorkspaces(user.id);
-  const [taskWsIdList, calendarWsIds] = await Promise.all([accessibleWorkspaceIds(user.id, "tasks"), accessibleWorkspaceIds(user.id, "calendar")]);
-  const taskWsIds = new Set(taskWsIdList);
-  const workspaces = allWorkspaces.filter((w) => taskWsIds.has(w.id));
-  const agendaWorkspaceIds = allWorkspaces.filter((w) => w.role !== "VIEWER" && calendarWsIds.includes(w.id)).map((w) => w.id);
+  const workspaces = allWorkspaces;
+  const agendaWorkspaceIds = allWorkspaces.map((w) => w.id);
   const filter = await getWorkspaceFilter(allWorkspaces);
   // A lista "Dia" é a visualização padrão; as demais continuam no seletor
   const view: TasksView = VIEWS.includes(sp.view as TasksView) ? (sp.view as TasksView) : "dia";
@@ -51,7 +49,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const [tasks, dayData, statuses, projects, labels, assignees] = await Promise.all([
     view === "dia" ? Promise.resolve([]) : listTasks(user.id, filters, user.timezone),
     view === "dia" ? getTaskDay(user.id, { day, workspaceFilter: filter, tz: user.timezone }) : Promise.resolve(null),
-    db.taskStatus.findMany({ where: { workspaceId: { in: [...taskWsIds] } }, orderBy: { position: "asc" } }),
+    db.taskStatus.findMany({ where: { workspaceId: { in: workspaces.map((w) => w.id) } }, orderBy: { position: "asc" } }),
     listProjects(user.id),
     listLabels(user.id),
     listAssignees(user.id),

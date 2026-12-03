@@ -17,36 +17,27 @@ describe("autorização por ambiente", () => {
     const other = await createTestUser({ name: "Outra" });
     const [turbo] = await listWorkspaces(gabi.id);
 
-    await expect(requireWorkspaceAccess(gabi.id, turbo!.id, { module: "goals", write: true })).resolves.toBeTruthy();
+    await expect(requireWorkspaceAccess(gabi.id, turbo!.id)).resolves.toBeTruthy();
     await expect(requireWorkspaceAccess(other.id, turbo!.id)).rejects.toBeInstanceOf(ForbiddenError);
     await expect(updateWorkspace(other.id, turbo!.id, { name: "Invadido", color: "#000000" })).rejects.toBeInstanceOf(ForbiddenError);
   });
 
-  it("colaboradora só vê módulos liberados", async () => {
+  it("cada usuária só enxerga os próprios ambientes", async () => {
     const gabi = await createTestUser({ name: "Gabriela" });
-    const colab = await createTestUser({ name: "Colaboradora" });
-    const [turbo] = await listWorkspaces(gabi.id);
-    await db.workspaceMember.create({
-      data: { workspaceId: turbo!.id, userId: colab.id, role: "EDITOR", modules: ["tasks", "content"] },
-    });
-
-    await expect(requireWorkspaceAccess(colab.id, turbo!.id, { module: "tasks", write: true })).resolves.toBeTruthy();
-    await expect(requireWorkspaceAccess(colab.id, turbo!.id, { module: "goals" })).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(requireWorkspaceAccess(colab.id, turbo!.id, { module: "habits" })).rejects.toBeInstanceOf(ForbiddenError);
-    // EDITOR não pode renomear o ambiente
-    await expect(updateWorkspace(colab.id, turbo!.id, { name: "X", color: "#000000" })).rejects.toBeInstanceOf(ForbiddenError);
-
-    expect(await accessibleWorkspaceIds(colab.id, "goals")).not.toContain(turbo!.id);
-    expect(await accessibleWorkspaceIds(colab.id, "tasks")).toContain(turbo!.id);
+    const other = await createTestUser({ name: "Outra" });
+    const mine = (await listWorkspaces(gabi.id)).map((w) => w.id);
+    const theirs = (await listWorkspaces(other.id)).map((w) => w.id);
+    expect(mine).toHaveLength(3);
+    expect(await accessibleWorkspaceIds(gabi.id)).toEqual(mine);
+    expect(await accessibleWorkspaceIds(gabi.id, mine[1]!)).toEqual([mine[1]]);
+    // Filtro com ambiente de outra pessoa não devolve nada
+    expect(await accessibleWorkspaceIds(gabi.id, theirs[0]!)).toEqual([]);
+    for (const id of theirs) await expect(requireWorkspaceAccess(gabi.id, id)).rejects.toBeInstanceOf(ForbiddenError);
   });
 
-  it("leitora não escreve", async () => {
+  it("ambiente inexistente é recusado", async () => {
     const gabi = await createTestUser();
-    const viewer = await createTestUser();
-    const [turbo] = await listWorkspaces(gabi.id);
-    await db.workspaceMember.create({ data: { workspaceId: turbo!.id, userId: viewer.id, role: "VIEWER", modules: ["tasks"] } });
-    await expect(requireWorkspaceAccess(viewer.id, turbo!.id, { module: "tasks" })).resolves.toBeTruthy();
-    await expect(requireWorkspaceAccess(viewer.id, turbo!.id, { module: "tasks", write: true })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(requireWorkspaceAccess(gabi.id, "nao-existe")).rejects.toBeInstanceOf(ForbiddenError);
   });
 });
 

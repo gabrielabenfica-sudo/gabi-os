@@ -147,7 +147,7 @@ async function assertRefs(userId: string, d: { workspaceId?: string | null; cate
   if (d.taskId) {
     const task = await db.task.findFirst({ where: { id: d.taskId, deletedAt: null }, select: { workspaceId: true } });
     if (!task) throw new NotFoundError("Tarefa");
-    await requireWorkspaceAccess(userId, task.workspaceId, { module: "tasks" });
+    await requireWorkspaceAccess(userId, task.workspaceId);
   }
 }
 
@@ -675,7 +675,7 @@ export type RoutineIndicators = Awaited<ReturnType<typeof routineIndicators>>;
 
 /** Tarefas abertas (para vincular) e nomes de projetos (sugestões). */
 export async function routineSupport(userId: string) {
-  const ids = await accessibleWorkspaceIds(userId, "tasks");
+  const ids = await accessibleWorkspaceIds(userId);
   const [tasks, projects] = await Promise.all([
     db.task.findMany({
       where: { workspaceId: { in: ids }, deletedAt: null, archivedAt: null, isTemplate: false, status: { isDone: false } },

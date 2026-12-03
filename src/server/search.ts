@@ -9,43 +9,36 @@ export async function searchAll(userId: string, query: string, tz: string): Prom
   const q = query.trim();
   if (q.length < 2) return [];
   const contains = { contains: q, mode: "insensitive" as const };
-  const [taskWs, calWs, noteWs, habitWs, scriptWs, goalWs] = await Promise.all([
-    accessibleWorkspaceIds(userId, "tasks"),
-    accessibleWorkspaceIds(userId, "calendar"),
-    accessibleWorkspaceIds(userId, "notes"),
-    accessibleWorkspaceIds(userId, "habits"),
-    accessibleWorkspaceIds(userId, "content"),
-    accessibleWorkspaceIds(userId, "goals"),
-  ]);
+  const wsIds = await accessibleWorkspaceIds(userId);
   const ws = { select: { name: true } };
   const [tasks, events, notes, habits, projects, scripts, goals] = await Promise.all([
     db.task.findMany({
-      where: { workspaceId: { in: taskWs }, deletedAt: null, OR: [{ title: contains }, { description: contains }] },
+      where: { workspaceId: { in: wsIds }, deletedAt: null, OR: [{ title: contains }, { description: contains }] },
       select: { id: true, title: true, workspace: ws, status: { select: { name: true } } },
       orderBy: { updatedAt: "desc" },
       take: 6,
     }),
     db.calendarEvent.findMany({
-      where: { workspaceId: { in: calWs }, deletedAt: null, OR: [{ title: contains }, { location: contains }, { description: contains }] },
+      where: { workspaceId: { in: wsIds }, deletedAt: null, OR: [{ title: contains }, { location: contains }, { description: contains }] },
       select: { id: true, title: true, start: true, allDay: true, workspace: ws },
       orderBy: { start: "desc" },
       take: 6,
     }),
     db.note.findMany({
-      where: { workspaceId: { in: noteWs }, deletedAt: null, OR: [{ title: contains }, { plainText: contains }] },
+      where: { workspaceId: { in: wsIds }, deletedAt: null, OR: [{ title: contains }, { plainText: contains }] },
       select: { id: true, title: true, workspace: ws },
       orderBy: { updatedAt: "desc" },
       take: 6,
     }),
-    db.habit.findMany({ where: { workspaceId: { in: habitWs }, name: contains }, select: { id: true, name: true, workspace: ws }, take: 4 }),
-    db.project.findMany({ where: { workspaceId: { in: taskWs }, name: contains }, select: { id: true, name: true, workspace: ws }, take: 4 }),
+    db.habit.findMany({ where: { workspaceId: { in: wsIds }, name: contains }, select: { id: true, name: true, workspace: ws }, take: 4 }),
+    db.project.findMany({ where: { workspaceId: { in: wsIds }, name: contains }, select: { id: true, name: true, workspace: ws }, take: 4 }),
     db.script.findMany({
-      where: { workspaceId: { in: scriptWs }, deletedAt: null, OR: [{ title: contains }, { hook: contains }, { body: contains }] },
+      where: { workspaceId: { in: wsIds }, deletedAt: null, OR: [{ title: contains }, { hook: contains }, { body: contains }] },
       select: { id: true, title: true, status: true, workspace: ws },
       orderBy: { updatedAt: "desc" },
       take: 5,
     }),
-    db.goal.findMany({ where: { workspaceId: { in: goalWs }, deletedAt: null, title: contains }, select: { id: true, title: true, isObjective: true, workspace: ws }, take: 4 }),
+    db.goal.findMany({ where: { workspaceId: { in: wsIds }, deletedAt: null, title: contains }, select: { id: true, title: true, isObjective: true, workspace: ws }, take: 4 }),
   ]);
   const date = (d: Date, allDay: boolean) =>
     allDay ? d.toISOString().slice(0, 10).split("-").reverse().join("/") : d.toLocaleString("pt-BR", { timeZone: tz, dateStyle: "short", timeStyle: "short" });

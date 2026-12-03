@@ -115,7 +115,7 @@ export type TaskFilters = {
 };
 
 export async function listTasks(userId: string, filters: TaskFilters = {}, tz = "America/Sao_Paulo"): Promise<TaskCard[]> {
-  const workspaceIds = await accessibleWorkspaceIds(userId, "tasks", filters.workspaceId ?? "all");
+  const workspaceIds = await accessibleWorkspaceIds(userId, filters.workspaceId ?? "all");
   const today = todayYmd(tz);
   const where: Prisma.TaskWhereInput = {
     workspaceId: { in: workspaceIds },
@@ -160,7 +160,7 @@ export async function listTasks(userId: string, filters: TaskFilters = {}, tz = 
 }
 
 export async function getBoard(userId: string, workspaceId: string, filters: Omit<TaskFilters, "workspaceId"> = {}, tz?: string) {
-  await requireWorkspaceAccess(userId, workspaceId, { module: "tasks" });
+  await requireWorkspaceAccess(userId, workspaceId);
   const [statuses, tasks] = await Promise.all([
     db.taskStatus.findMany({ where: { workspaceId }, orderBy: { position: "asc" } }),
     listTasks(userId, { ...filters, workspaceId, topLevelOnly: true, includeDone: true }, tz),
@@ -187,7 +187,7 @@ export type TaskDetail = Prisma.TaskGetPayload<{ include: typeof taskDetailInclu
 export async function getTask(userId: string, taskId: string): Promise<TaskDetail> {
   const task = await db.task.findFirst({ where: { id: taskId, deletedAt: null }, include: taskDetailInclude });
   if (!task) throw new NotFoundError("Tarefa");
-  await requireWorkspaceAccess(userId, task.workspaceId, { module: "tasks" });
+  await requireWorkspaceAccess(userId, task.workspaceId);
   return task;
 }
 
@@ -195,7 +195,7 @@ export async function getTask(userId: string, taskId: string): Promise<TaskDetai
 async function loadForWrite(userId: string, taskId: string) {
   const task = await db.task.findFirst({ where: { id: taskId, deletedAt: null }, include: { status: true } });
   if (!task) throw new NotFoundError("Tarefa");
-  await requireWorkspaceAccess(userId, task.workspaceId, { module: "tasks", write: true });
+  await requireWorkspaceAccess(userId, task.workspaceId);
   return task;
 }
 
@@ -236,7 +236,7 @@ async function endPosition(statusId: string): Promise<number> {
 
 export async function createTask(userId: string, input: TaskCreateInput) {
   const data = taskCreateSchema.parse(input);
-  await requireWorkspaceAccess(userId, data.workspaceId, { module: "tasks", write: true });
+  await requireWorkspaceAccess(userId, data.workspaceId);
   await assertBelongs(data.workspaceId, data);
   const status = data.statusId
     ? await db.taskStatus.findUniqueOrThrow({ where: { id: data.statusId } })
@@ -250,7 +250,7 @@ export async function createTask(userId: string, input: TaskCreateInput) {
   if (repeatMsg) throw new AppError(repeatMsg);
   if (isRecurringTask({ repeat }) && data.rrule) throw new AppError("Escolha só um tipo de repetição.");
   const wantsAgenda = !!data.inAgenda && !isRecurringTask({ repeat }) && !!data.dueDate;
-  if (wantsAgenda) await requireWorkspaceAccess(userId, data.workspaceId, { module: "calendar", write: true });
+  if (wantsAgenda) await requireWorkspaceAccess(userId, data.workspaceId);
   const now = new Date();
   const created = await db.task.create({
     data: {
@@ -331,7 +331,7 @@ export async function updateTask(userId: string, taskId: string, input: TaskUpda
     data.inAgenda !== undefined ? data.inAgenda : task.agendaEventId && agendaFields.some((f) => f in patch) ? true : undefined;
   // Mexer no compromisso espelhado exige poder escrever na agenda; confere antes de salvar a tarefa
   if (agendaWanted !== undefined && (agendaWanted ? !isRecurringTask({ repeat }) && due : task.agendaEventId)) {
-    await requireWorkspaceAccess(userId, task.workspaceId, { module: "calendar", write: true });
+    await requireWorkspaceAccess(userId, task.workspaceId);
   }
 
   const history: Prisma.TaskHistoryCreateManyTaskInput[] = [];
@@ -366,7 +366,7 @@ export async function updateTask(userId: string, taskId: string, input: TaskUpda
 export async function syncTaskAgenda(userId: string, taskId: string, want: boolean, tz = "America/Sao_Paulo") {
   const task = await db.task.findUnique({ where: { id: taskId } });
   if (!task) throw new NotFoundError("Tarefa");
-  await requireWorkspaceAccess(userId, task.workspaceId, { module: "tasks", write: true });
+  await requireWorkspaceAccess(userId, task.workspaceId);
   const existing = task.agendaEventId ? await db.calendarEvent.findFirst({ where: { id: task.agendaEventId, deletedAt: null } }) : null;
   const shouldHave = want && !task.deletedAt && !isRecurringTask(task) && !!task.dueDate;
 
@@ -539,7 +539,7 @@ export async function archiveTask(userId: string, taskId: string, archived = tru
 /** Exclusão lógica (inclui subtarefas). O compromisso espelhado na agenda sai junto. */
 export async function deleteTask(userId: string, taskId: string) {
   const task = await loadForWrite(userId, taskId);
-  if (task.agendaEventId) await requireWorkspaceAccess(userId, task.workspaceId, { module: "calendar", write: true });
+  if (task.agendaEventId) await requireWorkspaceAccess(userId, task.workspaceId);
   const now = new Date();
   await db.task.updateMany({ where: { OR: [{ id: taskId }, { parentId: taskId }] }, data: { deletedAt: now } });
   if (task.agendaEventId) await syncTaskAgenda(userId, taskId, false);
@@ -548,7 +548,7 @@ export async function deleteTask(userId: string, taskId: string) {
 export async function restoreTask(userId: string, taskId: string) {
   const task = await db.task.findUnique({ where: { id: taskId } });
   if (!task) throw new NotFoundError("Tarefa");
-  await requireWorkspaceAccess(userId, task.workspaceId, { module: "tasks", write: true });
+  await requireWorkspaceAccess(userId, task.workspaceId);
   await db.task.updateMany({ where: { OR: [{ id: taskId }, { parentId: taskId }] }, data: { deletedAt: null } });
 }
 
@@ -559,7 +559,7 @@ export async function duplicateTask(userId: string, taskId: string, opts: { asTe
     include: { checklist: true, labels: true },
   });
   if (!source) throw new NotFoundError("Tarefa");
-  await requireWorkspaceAccess(userId, source.workspaceId, { module: "tasks", write: true });
+  await requireWorkspaceAccess(userId, source.workspaceId);
   const asTemplate = opts.asTemplate ?? false;
   const status = source.isTemplate && !asTemplate ? await defaultStatus(source.workspaceId) : { id: source.statusId };
   const statusRow = await db.taskStatus.findUniqueOrThrow({ where: { id: status.id } });
@@ -652,7 +652,7 @@ export async function deleteTimeEntry(userId: string, entryId: string) {
 const STATUS_CATEGORIES = ["BACKLOG", "TODO", "IN_PROGRESS", "WAITING", "REVIEW", "DONE"] as const;
 
 export async function createStatus(userId: string, workspaceId: string, input: { name: string; category: string }) {
-  await requireWorkspaceAccess(userId, workspaceId, { module: "tasks", write: true });
+  await requireWorkspaceAccess(userId, workspaceId);
   const data = z.object({ name: z.string().trim().min(1, "Informe o nome.").max(60), category: z.enum(STATUS_CATEGORIES) }).parse(input);
   const last = await db.taskStatus.findFirst({ where: { workspaceId }, orderBy: { position: "desc" } });
   return db.taskStatus.create({
@@ -663,7 +663,7 @@ export async function createStatus(userId: string, workspaceId: string, input: {
 export async function updateStatus(userId: string, statusId: string, input: { name?: string; category?: string }) {
   const status = await db.taskStatus.findUnique({ where: { id: statusId } });
   if (!status) throw new NotFoundError("Coluna");
-  await requireWorkspaceAccess(userId, status.workspaceId, { module: "tasks", write: true });
+  await requireWorkspaceAccess(userId, status.workspaceId);
   const data = z.object({ name: z.string().trim().min(1).max(60).optional(), category: z.enum(STATUS_CATEGORIES).optional() }).parse(input);
   if (data.category && data.category !== "DONE" && status.isDone) {
     const doneCount = await db.taskStatus.count({ where: { workspaceId: status.workspaceId, isDone: true } });
@@ -676,7 +676,7 @@ export async function updateStatus(userId: string, statusId: string, input: { na
 }
 
 export async function reorderStatuses(userId: string, workspaceId: string, orderedIds: string[]) {
-  await requireWorkspaceAccess(userId, workspaceId, { module: "tasks", write: true });
+  await requireWorkspaceAccess(userId, workspaceId);
   const existing = await db.taskStatus.findMany({ where: { workspaceId }, select: { id: true } });
   const ids = new Set(existing.map((s) => s.id));
   if (orderedIds.length !== ids.size || !orderedIds.every((id) => ids.has(id))) throw new AppError("Lista de colunas inválida.");
@@ -687,7 +687,7 @@ export async function reorderStatuses(userId: string, workspaceId: string, order
 export async function deleteStatus(userId: string, statusId: string, moveToStatusId: string) {
   const status = await db.taskStatus.findUnique({ where: { id: statusId } });
   if (!status) throw new NotFoundError("Coluna");
-  await requireWorkspaceAccess(userId, status.workspaceId, { module: "tasks", write: true });
+  await requireWorkspaceAccess(userId, status.workspaceId);
   if (statusId === moveToStatusId) throw new AppError("Escolha outra coluna para receber as tarefas.");
   const target = await db.taskStatus.findFirst({ where: { id: moveToStatusId, workspaceId: status.workspaceId } });
   if (!target) throw new AppError("Coluna de destino inválida.");
@@ -709,7 +709,7 @@ export async function deleteStatus(userId: string, statusId: string, moveToStatu
 }
 
 export async function listProjects(userId: string, workspaceId: string | "all" = "all") {
-  const ids = await accessibleWorkspaceIds(userId, "tasks", workspaceId);
+  const ids = await accessibleWorkspaceIds(userId, workspaceId);
   return db.project.findMany({ where: { workspaceId: { in: ids }, archived: false }, orderBy: { name: "asc" } });
 }
 
@@ -722,14 +722,14 @@ export async function createProject(userId: string, input: { workspaceId: string
       description: z.string().max(2000).optional(),
     })
     .parse(input);
-  await requireWorkspaceAccess(userId, data.workspaceId, { module: "tasks", write: true });
+  await requireWorkspaceAccess(userId, data.workspaceId);
   return db.project.create({ data });
 }
 
 export async function updateProject(userId: string, projectId: string, input: { name?: string; color?: string; archived?: boolean }) {
   const project = await db.project.findUnique({ where: { id: projectId } });
   if (!project) throw new NotFoundError("Projeto");
-  await requireWorkspaceAccess(userId, project.workspaceId, { module: "tasks", write: true });
+  await requireWorkspaceAccess(userId, project.workspaceId);
   const data = z
     .object({ name: z.string().trim().min(1).max(100).optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), archived: z.boolean().optional() })
     .parse(input);
@@ -737,7 +737,7 @@ export async function updateProject(userId: string, projectId: string, input: { 
 }
 
 export async function listLabels(userId: string, workspaceId: string | "all" = "all") {
-  const ids = await accessibleWorkspaceIds(userId, "tasks", workspaceId);
+  const ids = await accessibleWorkspaceIds(userId, workspaceId);
   return db.label.findMany({ where: { workspaceId: { in: ids } }, orderBy: { name: "asc" } });
 }
 
@@ -745,7 +745,7 @@ export async function createLabel(userId: string, input: { workspaceId: string; 
   const data = z
     .object({ workspaceId: z.string(), name: z.string().trim().min(1, "Informe o nome.").max(40), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional() })
     .parse(input);
-  await requireWorkspaceAccess(userId, data.workspaceId, { module: "tasks", write: true });
+  await requireWorkspaceAccess(userId, data.workspaceId);
   const existing = await db.label.findFirst({ where: { workspaceId: data.workspaceId, name: { equals: data.name, mode: "insensitive" } } });
   return existing ?? db.label.create({ data });
 }
@@ -753,13 +753,13 @@ export async function createLabel(userId: string, input: { workspaceId: string; 
 export async function deleteLabel(userId: string, labelId: string) {
   const label = await db.label.findUnique({ where: { id: labelId } });
   if (!label) throw new NotFoundError("Etiqueta");
-  await requireWorkspaceAccess(userId, label.workspaceId, { module: "tasks", write: true });
+  await requireWorkspaceAccess(userId, label.workspaceId);
   await db.label.delete({ where: { id: labelId } });
 }
 
 /** Nomes de responsáveis já usados (para autocompletar). */
 export async function listAssignees(userId: string): Promise<string[]> {
-  const ids = await accessibleWorkspaceIds(userId, "tasks");
+  const ids = await accessibleWorkspaceIds(userId);
   const rows = await db.task.findMany({
     where: { workspaceId: { in: ids }, assignee: { not: null }, deletedAt: null },
     distinct: ["assignee"],
@@ -771,7 +771,7 @@ export async function listAssignees(userId: string): Promise<string[]> {
 
 /** Contagens para o dashboard e resumos. */
 export async function taskStats(userId: string, workspaceId: string | "all", tz: string, range?: { from: string; to: string }) {
-  const ids = await accessibleWorkspaceIds(userId, "tasks", workspaceId);
+  const ids = await accessibleWorkspaceIds(userId, workspaceId);
   const today = todayYmd(tz);
   const base: Prisma.TaskWhereInput = { workspaceId: { in: ids }, deletedAt: null, archivedAt: null, isTemplate: false };
   const [pending, inProgress, overdue, dueTodayOnce, recurring, doneInRange, recurringDoneInRange] = await Promise.all([

@@ -1,6 +1,6 @@
 import { Target } from "lucide-react";
 import { requireUser } from "@/server/auth/current";
-import { accessibleWorkspaceIds, listWorkspaces } from "@/server/workspaces";
+import { listWorkspaces } from "@/server/workspaces";
 import { listGoals } from "@/server/goals";
 import { OBJECTIVE_AREAS } from "@/lib/goals";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -14,8 +14,7 @@ export default async function ObjectivesPage({ searchParams }: { searchParams: P
   const user = await requireUser();
   const sp = await searchParams;
   const all = await listWorkspaces(user.id);
-  const ids = new Set(await accessibleWorkspaceIds(user.id, "goals"));
-  const workspaces = all.filter((w) => ids.has(w.id));
+  const workspaces = all;
   if (!workspaces.length) return <EmptyState icon={Target} title="Sem acesso aos objetivos" />;
   const status = sp.status ?? "ACTIVE";
   const goals = await listGoals(user.id, { status, type: sp.tipo, objectives: true }, user.timezone);

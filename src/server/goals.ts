@@ -8,7 +8,6 @@ import { addDaysYmd, dateToYmd, todayYmd, ymdToDate, zonedToUtc } from "@/lib/da
 import { AUTO_METRICS, autoMetric, computeGoalProgress, GOAL_TYPES, type GoalProgressView } from "@/lib/goals";
 import { listHabits } from "@/server/habits";
 
-const access = (userId: string, workspaceId: string, write = false) => requireWorkspaceAccess(userId, workspaceId, { module: "goals", write });
 
 const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida.");
 const value = z.number().min(-1e15).max(1e15).nullable().optional();
@@ -100,7 +99,7 @@ export async function computeAutoMetric(
 
   switch (metric.value) {
     case "tasks.done": {
-      await requireWorkspaceAccess(userId, workspace.id, { module: "tasks" });
+      await requireWorkspaceAccess(userId, workspace.id);
       const base = { workspaceId: workspace.id, deletedAt: null, isTemplate: false };
       // Cada dia marcado de uma tarefa que se repete conta como uma tarefa feita
       const [once, perDay] = await Promise.all([
@@ -200,7 +199,7 @@ async function toView(userId: string, g: GoalWithSteps, tz: string, today: strin
 const goalInclude = { steps: { orderBy: { position: "asc" as const } }, workspace: { select: { id: true, name: true, color: true, kind: true } } };
 
 export async function listGoals(userId: string, filters: { workspace?: string | "all"; status?: string; type?: string; objectives?: boolean } = {}, tz: string) {
-  const ids = await accessibleWorkspaceIds(userId, "goals", filters.workspace ?? "all");
+  const ids = await accessibleWorkspaceIds(userId, filters.workspace ?? "all");
   const where: Prisma.GoalWhereInput = { workspaceId: { in: ids }, deletedAt: null, isObjective: filters.objectives ?? false };
   if (filters.status && filters.status !== "all") where.status = filters.status as Goal["status"];
   if (filters.type) where.type = filters.type as Goal["type"];
@@ -225,7 +224,7 @@ async function recordDailyProgress(goalId: string, today: string, value: number)
 export async function getGoal(userId: string, goalId: string, tz: string) {
   const g = await db.goal.findFirst({ where: { id: goalId, deletedAt: null }, include: goalInclude });
   if (!g) throw new NotFoundError("Meta");
-  await access(userId, g.workspaceId);
+  await requireWorkspaceAccess(userId, g.workspaceId);
   const today = todayYmd(tz);
   const view = await toView(userId, g, tz, today);
   if (view.autoMetric && view.currentValue !== null && view.status === "ACTIVE") await recordDailyProgress(g.id, today, view.currentValue);
@@ -241,8 +240,8 @@ export type GoalDetail = Awaited<ReturnType<typeof getGoal>>;
 
 export async function createGoal(userId: string, input: GoalInput) {
   const data = goalSchema.parse(input);
-  const member = await access(userId, data.workspaceId, true);
-  await assertMetricFits(member.workspace, data.autoMetric);
+  const workspace = await requireWorkspaceAccess(userId, data.workspaceId);
+  await assertMetricFits(workspace, data.autoMetric);
   const goal = await db.goal.create({
     data: {
       workspaceId: data.workspaceId,
@@ -262,7 +261,7 @@ export async function createGoal(userId: string, input: GoalInput) {
 async function loadForWrite(userId: string, goalId: string) {
   const g = await db.goal.findFirst({ where: { id: goalId, deletedAt: null }, include: { workspace: true } });
   if (!g) throw new NotFoundError("Meta");
-  await access(userId, g.workspaceId, true);
+  await requireWorkspaceAccess(userId, g.workspaceId);
   return g;
 }
 

@@ -9,10 +9,8 @@ import { SCRIPT_FORMATS, SCRIPT_STATUSES, type ScriptFormatKey, type ScriptStatu
 
 /**
  * Roteiros de vídeo: título, gancho, texto, formato, status e o dia da postagem.
- * Ficam no módulo "content" das permissões da equipe.
  */
 
-const MODULE = "content" as const;
 const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida.");
 const optionalText = (max: number) =>
   z
@@ -71,7 +69,7 @@ export type ScriptFilter = {
 };
 
 export async function listScripts(userId: string, filter: ScriptFilter = {}): Promise<ScriptView[]> {
-  const allowed = await accessibleWorkspaceIds(userId, MODULE);
+  const allowed = await accessibleWorkspaceIds(userId);
   const ids = !filter.workspaceIds || filter.workspaceIds === "all" ? allowed : filter.workspaceIds.filter((id) => allowed.includes(id));
   const where: Prisma.ScriptWhereInput = { workspaceId: { in: ids }, deletedAt: null };
   if (filter.from || filter.to) {
@@ -84,15 +82,15 @@ export async function listScripts(userId: string, filter: ScriptFilter = {}): Pr
   return rows.map(toView);
 }
 
-async function loadScript(userId: string, id: string, write: boolean) {
+async function loadScript(userId: string, id: string) {
   const row = await db.script.findFirst({ where: { id, deletedAt: null }, include });
   if (!row) throw new NotFoundError("Roteiro");
-  await requireWorkspaceAccess(userId, row.workspaceId, { module: MODULE, write });
+  await requireWorkspaceAccess(userId, row.workspaceId);
   return row;
 }
 
 export async function getScript(userId: string, id: string): Promise<ScriptView> {
-  return toView(await loadScript(userId, id, false));
+  return toView(await loadScript(userId, id));
 }
 
 function toData(d: z.output<typeof scriptSchema>) {
@@ -109,17 +107,17 @@ function toData(d: z.output<typeof scriptSchema>) {
 
 export async function createScript(userId: string, input: ScriptInput): Promise<ScriptView> {
   const d = scriptSchema.parse(input);
-  await requireWorkspaceAccess(userId, d.workspaceId, { module: MODULE, write: true });
+  await requireWorkspaceAccess(userId, d.workspaceId);
   const row = await db.script.create({ data: toData(d), include });
   await audit({ userId, workspaceId: row.workspaceId, entity: "Script", entityId: row.id, action: "create", after: row });
   return toView(row);
 }
 
 export async function updateScript(userId: string, id: string, input: ScriptInput): Promise<ScriptView> {
-  const before = await loadScript(userId, id, true);
+  const before = await loadScript(userId, id);
   const d = scriptSchema.parse(input);
   // Mudar de ambiente exige permissão de escrita no novo também
-  if (d.workspaceId !== before.workspaceId) await requireWorkspaceAccess(userId, d.workspaceId, { module: MODULE, write: true });
+  if (d.workspaceId !== before.workspaceId) await requireWorkspaceAccess(userId, d.workspaceId);
   const row = await db.script.update({ where: { id }, data: toData(d), include });
   await audit({ userId, workspaceId: row.workspaceId, entity: "Script", entityId: id, action: "update", before, after: row });
   return toView(row);
@@ -127,7 +125,7 @@ export async function updateScript(userId: string, id: string, input: ScriptInpu
 
 /** Muda só o status (por ação da usuária, ex.: marcar como postado na agenda). */
 export async function setScriptStatus(userId: string, id: string, status: ScriptStatusKey): Promise<ScriptView> {
-  const before = await loadScript(userId, id, true);
+  const before = await loadScript(userId, id);
   const s = scriptSchema.shape.status.parse(status);
   const row = await db.script.update({ where: { id }, data: { status: s }, include });
   await audit({ userId, workspaceId: row.workspaceId, entity: "Script", entityId: id, action: "status", before: { status: before.status }, after: { status: s } });
@@ -136,7 +134,7 @@ export async function setScriptStatus(userId: string, id: string, status: Script
 
 /** Muda só o dia de postagem (arrastar na agenda de postagens). */
 export async function setScriptPostDate(userId: string, id: string, postDate: string | null): Promise<ScriptView> {
-  const before = await loadScript(userId, id, true);
+  const before = await loadScript(userId, id);
   const day = postDate ? ymd.parse(postDate) : null;
   const row = await db.script.update({ where: { id }, data: { postDate: day ? ymdToDate(day) : null }, include });
   await audit({ userId, workspaceId: row.workspaceId, entity: "Script", entityId: id, action: "reschedule", before: { postDate: before.postDate }, after: { postDate: row.postDate } });
@@ -144,14 +142,14 @@ export async function setScriptPostDate(userId: string, id: string, postDate: st
 }
 
 export async function deleteScript(userId: string, id: string) {
-  const before = await loadScript(userId, id, true);
+  const before = await loadScript(userId, id);
   await db.script.update({ where: { id }, data: { deletedAt: new Date() } });
   await audit({ userId, workspaceId: before.workspaceId, entity: "Script", entityId: id, action: "delete" });
 }
 
 /** Roteiros escolhidos para o PDF, na ordem pedida, sem excluídos nem de ambientes sem acesso. */
 export async function scriptsForExport(userId: string, ids: string[]): Promise<ScriptView[]> {
-  const allowed = await accessibleWorkspaceIds(userId, MODULE);
+  const allowed = await accessibleWorkspaceIds(userId);
   const rows = await db.script.findMany({ where: { id: { in: ids }, workspaceId: { in: allowed }, deletedAt: null }, include });
   const byId = new Map(rows.map((r) => [r.id, toView(r)]));
   return [...new Set(ids)].map((id) => byId.get(id)).filter((v): v is ScriptView => !!v);

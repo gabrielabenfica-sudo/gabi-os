@@ -130,7 +130,7 @@ async function loadEventsInRange(workspaceIds: string[], from: Date, to: Date, e
 
 export async function listOccurrences(userId: string, from: Date, to: Date, workspaceFilter: string | "all" = "all") {
   if (to.getTime() - from.getTime() > 400 * 86_400_000) throw new AppError("Intervalo grande demais.");
-  const ids = await accessibleWorkspaceIds(userId, "calendar", workspaceFilter);
+  const ids = await accessibleWorkspaceIds(userId, workspaceFilter);
   const events = await loadEventsInRange(ids, from, to);
   return expandEvents(events, from, to);
 }
@@ -156,7 +156,7 @@ export async function findConflicts(
   excludeEventId?: string,
 ): Promise<Conflict[]> {
   if (!blocks({ allDay: candidate.allDay, transparency: candidate.transparency, status: "NOT_STARTED" })) return [];
-  const ids = await accessibleWorkspaceIds(userId, "calendar");
+  const ids = await accessibleWorkspaceIds(userId);
   const duration = candidate.end.getTime() - candidate.start.getTime();
   const windows = candidate.rrule
     ? occurrencesBetween(candidate.rrule, candidate.start, candidate.start, new Date(candidate.start.getTime() + 365 * 86_400_000), candidate.timezone, 400).map(
@@ -227,7 +227,7 @@ function toData(input: z.output<typeof eventInputSchema>, times: { start: Date; 
  */
 export async function createEvent(userId: string, input: EventInput, tz: string, opts: { allowConflict?: boolean } = {}): Promise<SaveEventResult> {
   const data = eventInputSchema.parse(input);
-  await requireWorkspaceAccess(userId, data.workspaceId, { module: "calendar", write: true });
+  await requireWorkspaceAccess(userId, data.workspaceId);
   await assertRefs(data.workspaceId, data.taskId, data.projectId);
   const times = resolveEventTimes(data, tz);
   const row = toData(data, times, tz);
@@ -241,7 +241,7 @@ export async function createEvent(userId: string, input: EventInput, tz: string,
 async function loadForWrite(userId: string, eventId: string) {
   const event = await db.calendarEvent.findFirst({ where: { id: eventId, deletedAt: null } });
   if (!event) throw new NotFoundError("Compromisso");
-  await requireWorkspaceAccess(userId, event.workspaceId, { module: "calendar", write: true });
+  await requireWorkspaceAccess(userId, event.workspaceId);
   return event;
 }
 
@@ -254,7 +254,7 @@ export async function updateEvent(userId: string, eventId: string, input: EventI
   const existing = await loadForWrite(userId, eventId);
   const data = eventInputSchema.parse(input);
   if (data.workspaceId !== existing.workspaceId) {
-    await requireWorkspaceAccess(userId, data.workspaceId, { module: "calendar", write: true });
+    await requireWorkspaceAccess(userId, data.workspaceId);
   }
   await assertRefs(data.workspaceId, data.taskId, data.projectId);
   const times = resolveEventTimes(data, tz);
@@ -333,7 +333,7 @@ export async function getEvent(userId: string, eventId: string) {
     },
   });
   if (!event) throw new NotFoundError("Compromisso");
-  await requireWorkspaceAccess(userId, event.workspaceId, { module: "calendar" });
+  await requireWorkspaceAccess(userId, event.workspaceId);
   return event;
 }
 
